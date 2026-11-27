@@ -1,0 +1,52 @@
+# Auteur : helmi soudana / QAgent
+spring:
+  application:
+    name: qagent
+
+server:
+  port: 8080
+
+qagent:
+  # SINGLE = un seul agent (generaliste) | MULTI = pipeline analyseur -> redacteur -> relecteur
+  default-mode: MULTI
+
+  ollama:
+    base-url: http://localhost:11434
+    default-model: qwen2.5-coder:7b
+    timeout-seconds: 600
+    max-retries: 2
+
+  output:
+    directory: ./qagent-output
+
+  # Un modele Ollama par role. Tout role absent utilise ollama.default-model.
+  # Le champ system-prompt est optionnel : il remplace le prompt systeme interne du role.
+  agents:
+    analyzer:
+      model: qwen2.5-coder:7b
+      temperature: 0.1
+      num-ctx: 8192
+    unit-test-writer:
+      model: qwen2.5-coder:7b
+      temperature: 0.2
+      num-ctx: 8192
+    integration-test-writer:
+      model: qwen2.5-coder:7b
+      temperature: 0.2
+      num-ctx: 8192
+    reviewer:
+      model: qwen2.5-coder:7b
+      temperature: 0.0
+      num-ctx: 8192
+    generalist:
+      model: qwen2.5-coder:7b
+      temperature: 0.2
+      num-ctx: 8192
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.qagent: INFO

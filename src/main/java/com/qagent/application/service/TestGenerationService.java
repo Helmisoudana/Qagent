@@ -1,0 +1,142 @@
+/*
+ * Auteur : helmi soudana / QAgent
+ */
+package com.qagent.application.service;
+
+import com.qagent.application.port.in.GenerateTestsUseCase;
+import com.qagent.application.port.out.GitHistoryPort;
+import com.qagent.application.port.out.SourceCodeReaderPort;
+import com.qagent.application.port.out.TestOutputPort;
+import com.qagent.application.service.strategy.TestGenerationStrategy;
+import com.qagent.domain.model.AgentMode;
+import com.qagent.domain.model.ChangeType;
+import com.qagent.domain.model.ChangedFile;
+import com.qagent.domain.model.CommitInfo;
+import com.qagent.domain.model.GeneratedTest;
+import com.qagent.domain.model.GenerationCommand;
+import com.qagent.domain.model.GenerationReport;
+import com.qagent.domain.model.OutputContext;
+import com.qagent.domain.model.SourceUnit;
+import com.qagent.domain.service.SourceClassifier;
+import com.qagent.domain.service.SourceFileFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** Orchestre : historique git -> lecture du code -> agents Ollama -> ecriture des tests. */
+public class TestGenerationService implements GenerateTestsUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(TestGenerationService.class);
+    private static final DateTimeFormatter RUN_ID =
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault());
+
+    private final GitHistoryPort gitHistory;
+    private final SourceCodeReaderPort sourceReader;
+    private final TestOutputPort output;
+    private final Map<AgentMode, TestGenerationStrategy> strategies = new EnumMap<>(AgentMode.class);
+
+    public TestGenerationService(GitHistoryPort gitHistory,
+                                 SourceCodeReaderPort sourceReader,
+                                 TestOutputPort output,
+                                 List<TestGenerationStrategy> strategyList) {
+        this.gitHistory = gitHistory;
+        this.sourceReader = sourceReader;
+        this.output = output;
+        strategyList.forEach(s -> strategies.put(s.mode(), s));
+    }
+
+    @Override
+    public GenerationReport generate(GenerationCommand command) {
+        if (!Files.isDirectory(command.repositoryPath())) {
+            throw new IllegalArgumentException("Repository path not found: " + command.repositoryPath());
+        }
+        TestGenerationStrategy strategy = strategies.get(command.mode());
+        if (strategy == null) {
+            throw new IllegalArgumentException("Unsupported mode: " + command.mode());
+        }
+
+        Instant now = Instant.now();
+        Path absolute = command.repositoryPath().toAbsolutePath().normalize();
+        String projectName = absolute.getFileName() == null ? "project" : absolute.getFileName().toString();
+        OutputContext context = new OutputContext(projectName, RUN_ID.format(now));
+
+        List<CommitInfo> commits = gitHistory.readHistory(command);
+        Map<String, List<CommitInfo>> touched = collectTouchedSources(commits);
+        log.info("{} commits analysed, {} source files to process", commits.size(), touched.size());
+
+        List<GeneratedTest> generated = new ArrayList<>();
+        List<String> failures = new ArrayList<>();
+        int processed = 0;
+
+        for (Map.Entry<String, List<CommitInfo>> entry : touched.entrySet()) {
+            String path = entry.getKey();
+            Optional<SourceUnit> maybeSource = sourceReader.read(command.repositoryPath(), path);
+            if (maybeSource.isEmpty() || !SourceClassifier.isTestable(path, maybeSource.get().content())) {
+                continue;
+            }
+            SourceUnit source = maybeSource.get();
+            processed++;
+            try {
+                log.info("Generating tests for {}", path);
+                List<GeneratedTest> tests = strategy.generate(source, command.testTypes(), changeContext(entry.getValue()));
+                for (GeneratedTest test : tests) {
+                    output.writeTest(context, test);
+                    generated.add(test);
+                }
+            } catch (RuntimeException e) {
+                log.warn("Generation failed for {}: {}", path, e.getMessage());
+                failures.add(path + " : " + e.getMessage());
+            }
+        }
+
+        GenerationReport report = new GenerationReport(
+                projectName, now, command.mode(), commits.size(), processed,
+                List.copyOf(generated), List.copyOf(failures), output.resolveOutputDirectory(context));
+        output.writeReport(context, report);
+        return report;
+    }
+
+    /** Fichiers Java de production encore presents a la fin de l'historique analyse, avec leurs commits. */
+    private Map<String, List<CommitInfo>> collectTouchedSources(List<CommitInfo> commitsNewestFirst) {
+        Map<String, List<CommitInfo>> touched = new LinkedHashMap<>();
+        Set<String> seen = new HashSet<>();
+        Set<String> deleted = new HashSet<>();
+
+        for (CommitInfo commit : commitsNewestFirst) {
+            for (ChangedFile file : commit.files()) {
+                if (!SourceFileFilter.isCandidate(file.path())) {
+                    continue;
+                }
+                if (seen.add(file.path()) && file.changeType() == ChangeType.DELETED) {
+                    deleted.add(file.path());
+                }
+                if (deleted.contains(file.path())) {
+                    continue;
+                }
+                touched.computeIfAbsent(file.path(), k -> new ArrayList<>()).add(commit);
+            }
+        }
+        return touched;
+    }
+
+    private String changeContext(List<CommitInfo> commits) {
+        return commits.stream()
+                .limit(3)
+                .map(c -> "- %s (%s, %s): %s".formatted(c.shortId(), c.author(), c.date(), c.message()))
+                .collect(Collectors.joining("\n"));
+    }
+}

@@ -1,0 +1,7 @@
+# Auteur : helmi soudana / QAgent
+target/
+qagent-output/
+.idea/
+*.iml
+.vscode/
+.DS_Store

@@ -1,0 +1,125 @@
+/*
+ * Auteur : helmi soudana / QAgent
+ */
+package com.qagent.infrastructure.adapter.out.filesystem;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qagent.application.port.out.TestOutputPort;
+import com.qagent.domain.exception.QAgentException;
+import com.qagent.domain.model.GeneratedTest;
+import com.qagent.domain.model.GenerationReport;
+import com.qagent.domain.model.OutputContext;
+import com.qagent.infrastructure.config.QAgentProperties;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Structure produite :
+ * <pre>
+ * {output}/{projet}/{runId}/
+ *   unit/src/test/java/{package}/XxxTest.java
+ *   integration/src/test/java/{package}/XxxIT.java
+ *   report/qagent-report.json
+ *   report/qagent-report.md
+ * </pre>
+ */
+@Component
+public class FileSystemTestOutputAdapter implements TestOutputPort {
+
+    private final Path root;
+    private final ObjectMapper objectMapper;
+
+    public FileSystemTestOutputAdapter(QAgentProperties properties, ObjectMapper objectMapper) {
+        this.root = Path.of(properties.output().directory()).toAbsolutePath().normalize();
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    public String resolveOutputDirectory(OutputContext context) {
+        return runDirectory(context).toString();
+    }
+
+    @Override
+    public Path writeTest(OutputContext context, GeneratedTest test) {
+        Path target = runDirectory(context)
+                .resolve(test.type().folder())
+                .resolve("src/test/java")
+                .resolve(test.relativePath());
+        try {
+            Files.createDirectories(target.getParent());
+            Files.writeString(target, test.content(), StandardCharsets.UTF_8);
+            return target;
+        } catch (IOException e) {
+            throw new QAgentException("Unable to write " + target + ": " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void writeReport(OutputContext context, GenerationReport report) {
+        Path dir = runDirectory(context).resolve("report");
+        try {
+            Files.createDirectories(dir);
+
+            List<Map<String, Object>> tests = report.tests().stream().map(t -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("source", t.sourcePath());
+                m.put("type", t.type().name());
+                m.put("testClass", t.testClassName());
+                m.put("file", t.type().folder() + "/src/test/java/" + t.relativePath());
+                m.put("agents", t.agents().stream().map(Enum::name).toList());
+                return m;
+            }).toList();
+
+            Map<String, Object> json = new LinkedHashMap<>();
+            json.put("author", "helmi soudana / QAgent");
+            json.put("project", report.projectName());
+            json.put("generatedAt", report.generatedAt().toString());
+            json.put("mode", report.mode().name());
+            json.put("commitsAnalyzed", report.commitsAnalyzed());
+            json.put("sourcesAnalyzed", report.sourcesAnalyzed());
+            json.put("testsGenerated", report.tests().size());
+            json.put("tests", tests);
+            json.put("failures", report.failures());
+
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(dir.resolve("qagent-report.json").toFile(), json);
+            Files.writeString(dir.resolve("qagent-report.md"), markdown(report), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new QAgentException("Unable to write report: " + e.getMessage(), e);
+        }
+    }
+
+    private Path runDirectory(OutputContext context) {
+        return root.resolve(context.projectName()).resolve(context.runId());
+    }
+
+    private String markdown(GenerationReport r) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<!-- Auteur : helmi soudana / QAgent -->\n");
+        sb.append("# QAgent report - ").append(r.projectName()).append("\n\n");
+        sb.append("- Generated at: ").append(r.generatedAt()).append('\n');
+        sb.append("- Mode: ").append(r.mode()).append('\n');
+        sb.append("- Commits analysed: ").append(r.commitsAnalyzed()).append('\n');
+        sb.append("- Source files processed: ").append(r.sourcesAnalyzed()).append('\n');
+        sb.append("- Tests generated: ").append(r.tests().size()).append("\n\n");
+        sb.append("| Source | Type | Test file | Agents |\n|---|---|---|---|\n");
+        for (GeneratedTest t : r.tests()) {
+            sb.append("| ").append(t.sourcePath())
+                    .append(" | ").append(t.type())
+                    .append(" | ").append(t.type().folder()).append("/src/test/java/").append(t.relativePath())
+                    .append(" | ").append(String.join(" > ", t.agents().stream().map(Enum::name).toList()))
+                    .append(" |\n");
+        }
+        if (!r.failures().isEmpty()) {
+            sb.append("\n## Failures\n\n");
+            r.failures().forEach(f -> sb.append("- ").append(f).append('\n'));
+        }
+        return sb.toString();
+    }
+}
