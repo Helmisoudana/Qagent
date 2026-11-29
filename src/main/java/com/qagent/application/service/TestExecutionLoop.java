@@ -105,7 +105,13 @@ public class TestExecutionLoop {
                 });
             }
             String fixed = TestCodeSanitizer.clean(response);
-            if (fixed.contains("class ")) {
+            boolean unchanged = !fixed.contains("class ") || fixed.strip().equals(test.content().strip());
+            if (unchanged && result.outcome() == RunOutcome.COMPILE_ERROR) {
+                // Le FIXER n'a rien change : la meme erreur reviendrait, inutile de relancer.
+                log.info("{}: FIXER made no change, giving up", test.testClassName());
+                return giveUp(test, result, fixes, stillFailingBugs, agents);
+            }
+            if (!unchanged) {
                 test = test.withContent(fixed);
             }
         }

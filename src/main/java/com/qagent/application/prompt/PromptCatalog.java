@@ -98,7 +98,7 @@ public final class PromptCatalog {
                 ```java
                 %s
                 ```
-
+                %s
                 Current test code:
                 ```java
                 %s
@@ -111,6 +111,7 @@ public final class PromptCatalog {
                 problem,
                 result.feedback(),
                 source.content(),
+                dependenciesSection(source),
                 test.content());
     }
 
@@ -129,7 +130,8 @@ public final class PromptCatalog {
                 ```java
                 %s
                 ```
-                """.formatted(source.className(), source.packageName(), source.kind(), changeContext, source.content());
+                %s""".formatted(source.className(), source.packageName(), source.kind(), changeContext, source.content(),
+                dependenciesSection(source));
     }
 
     public static String testPrompt(SourceUnit source, TestType type, String analysis, String changeContext) {
@@ -155,7 +157,7 @@ public final class PromptCatalog {
                 ```java
                 %s
                 ```
-                """.formatted(
+                %s""".formatted(
                 label,
                 source.className() + type.classSuffix(),
                 source.packageName(),
@@ -164,7 +166,8 @@ public final class PromptCatalog {
                 rules(type, source.kind()),
                 changeContext,
                 analysis == null || analysis.isBlank() ? "(none)" : analysis,
-                source.content());
+                source.content(),
+                dependenciesSection(source));
     }
 
     public static String reviewPrompt(SourceUnit source, TestType type, String testCode) {
@@ -177,7 +180,7 @@ public final class PromptCatalog {
                 ```java
                 %s
                 ```
-
+                %s
                 Test code to review:
                 ```java
                 %s
@@ -188,14 +191,33 @@ public final class PromptCatalog {
                 source.className() + type.classSuffix(),
                 source.packageName(),
                 source.content(),
+                dependenciesSection(source),
                 testCode);
+    }
+
+    /** Section listant les signatures des types du projet utilises par la classe, vide s'il n'y en a pas. */
+    static String dependenciesSection(SourceUnit source) {
+        if (source.dependencies().isBlank()) {
+            return "";
+        }
+        return """
+
+                Project types used by this class (signatures only, bodies omitted).
+                Use EXACTLY these names, constructors, methods and enum constants; do not invent others:
+                ```java
+                %s
+                ```
+                """.formatted(source.dependencies());
     }
 
     private static String rules(TestType type, SourceKind kind) {
         if (type == TestType.UNIT) {
             return """
                     - JUnit 5 + Mockito (@ExtendWith(MockitoExtension.class)) + AssertJ. No Spring context.
-                    - Mock every collaborator with @Mock and inject with @InjectMocks (or build the object manually).
+                    - Mock collaborators (services, repositories, ports) with @Mock and inject with @InjectMocks,
+                      or build the object manually when it has no collaborator.
+                    - NEVER mock the class under test, enums, records, DTOs or value objects (BigDecimal, String...):
+                      use real instances and real enum constants.
                     - Cover nominal cases, edge cases, null / empty inputs and every exception path.
                     - Use @ParameterizedTest when several inputs share the same behaviour.
                     - Name tests should_<expectedResult>_when_<condition> and use Given / When / Then comments.

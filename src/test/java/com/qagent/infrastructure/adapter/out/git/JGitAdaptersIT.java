@@ -13,6 +13,7 @@ import com.qagent.domain.model.SourceKind;
 import com.qagent.domain.model.SourceUnit;
 import com.qagent.domain.model.TestType;
 import com.qagent.infrastructure.adapter.out.parser.JavaParserTypeAnalyzer;
+import com.qagent.infrastructure.adapter.out.parser.JavaSignatureExtractor;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +44,8 @@ class JGitAdaptersIT {
     private RevCommit second;
 
     private final JGitHistoryAdapter history = new JGitHistoryAdapter();
-    private final JGitSourceCodeReader reader = new JGitSourceCodeReader(new JavaParserTypeAnalyzer());
+    private final JGitSourceCodeReader reader =
+            new JGitSourceCodeReader(new JavaParserTypeAnalyzer(), new JavaSignatureExtractor());
 
     @BeforeEach
     void createRepository() throws Exception {
@@ -112,6 +114,40 @@ class JGitAdaptersIT {
     @Test
     void should_return_empty_when_file_does_not_exist_at_commit() {
         assertThat(reader.read(repo, second.getName(), HELPER)).isEmpty();
+    }
+
+    @Test
+    void should_attach_signatures_of_imported_and_same_package_project_types_only() throws Exception {
+        write("app/src/main/java/com/demo/domain/CompteType.java",
+                "package com.demo.domain;\npublic enum CompteType { COURANT, EPARGNE }\n");
+        write("app/src/main/java/com/demo/Money.java",
+                "package com.demo;\npublic record Money(long cents) { public Money plus(Money o) { return o; } }\n");
+        write("app/src/main/java/com/demo/Unused.java", "package com.demo;\npublic class Unused { public void u() {} }\n");
+        write("app/src/main/java/com/demo/Fees.java", """
+                package com.demo;
+                import com.demo.domain.CompteType;
+                import java.math.BigDecimal;
+                public class Fees {
+                    public Money fee(BigDecimal amount, CompteType type) { return new Money(1); }
+                }
+                """);
+        RevCommit third = commit("third");
+
+        SourceUnit unit = reader.read(repo, third.getName(), "app/src/main/java/com/demo/Fees.java").orElseThrow();
+
+        assertThat(unit.dependencies())
+                .contains("// com.demo.domain.CompteType", "public enum CompteType { COURANT, EPARGNE }")
+                .contains("// com.demo.Money", "public record Money(long cents)", "public Money plus(Money o);")
+                .doesNotContain("Unused")
+                .doesNotContain("BigDecimal {")
+                .doesNotContain("// com.demo.Fees");
+    }
+
+    @Test
+    void should_have_no_dependencies_when_class_uses_no_project_type() {
+        SourceUnit unit = reader.read(repo, second.getName(), SERVICE).orElseThrow();
+
+        assertThat(unit.dependencies()).isEmpty();
     }
 
     private GenerationCommand command(Path path, String ref) {

@@ -5,6 +5,7 @@ package com.qagent.application.service;
 
 import com.qagent.application.port.out.LlmAgentPort;
 import com.qagent.application.port.out.TestRunnerPort;
+import com.qagent.application.support.TestCodeSanitizer;
 import com.qagent.domain.exception.QAgentException;
 import com.qagent.domain.model.AgentRole;
 import com.qagent.domain.model.GeneratedTest;
@@ -51,7 +52,9 @@ class TestExecutionLoopTest {
     @BeforeEach
     void setUp() {
         loop = new TestExecutionLoop(llm, runner, 3);
-        initial = GeneratedTest.of(SOURCE, TestType.UNIT, "class FeesTest { v1 }", List.of(AgentRole.GENERALIST));
+        // Comme en production : le code initial sort du nettoyeur (avec l'en-tete auteur).
+        initial = GeneratedTest.of(SOURCE, TestType.UNIT, TestCodeSanitizer.clean("class FeesTest { v1 }"),
+                List.of(AgentRole.GENERALIST));
     }
 
     private static TestRunResult passed() {
@@ -133,7 +136,9 @@ class TestExecutionLoopTest {
     @Test
     void should_stop_with_compile_error_after_max_fix_attempts() {
         when(runner.run(eq(WS), any())).thenReturn(compileError("boom"));
-        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("", "class FeesTest { still broken }"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(
+                fixer("", "class FeesTest { try 1 }"), fixer("", "class FeesTest { try 2 }"),
+                fixer("", "class FeesTest { try 3 }"));
 
         GeneratedTest result = loop.validate(WS, SOURCE, initial);
 
@@ -205,12 +210,37 @@ class TestExecutionLoopTest {
     }
 
     @Test
-    void should_keep_previous_code_when_fixer_answer_contains_no_class() {
-        when(runner.run(eq(WS), any())).thenReturn(compileError("boom"), passed());
+    void should_give_up_early_when_fixer_returns_the_same_code_for_a_compile_error() {
+        when(runner.run(eq(WS), any())).thenReturn(compileError("boom"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("", "class FeesTest { v1 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.COMPILE_ERROR);
+        assertThat(result.fixAttempts()).isEqualTo(1);
+        verify(runner, times(1)).run(eq(WS), any());
+    }
+
+    @Test
+    void should_give_up_early_when_fixer_answer_contains_no_class_for_a_compile_error() {
+        when(runner.run(eq(WS), any())).thenReturn(compileError("boom"));
         when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn("Sorry, I cannot help.");
 
         GeneratedTest result = loop.validate(WS, SOURCE, initial);
 
+        assertThat(result.status()).isEqualTo(TestStatus.COMPILE_ERROR);
+        assertThat(result.content()).contains("v1");
+        verify(runner, times(1)).run(eq(WS), any());
+    }
+
+    @Test
+    void should_keep_previous_code_and_rerun_when_failing_tests_get_no_new_code() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_x"), passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn("Sorry, I cannot help.");
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
         assertThat(result.content()).contains("v1");
     }
 }
