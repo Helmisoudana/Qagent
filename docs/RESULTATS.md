@@ -305,3 +305,23 @@ L'une etait juste et designait **B4** : `"interets = solde x (tauxAnnuelPourcent
 Corrections : l'analyseur prend le premier texte entre guillemets s'il n'y a pas de ligne `QUOTE:` ; le prompt
 donne un exemple exact du format (sans numerotation) ; la preuve "le test utilise un exemple cite par la
 specification" s'applique aussi quand une accusation CODE est rejetee.
+
+## Essai 14 : format de citation explicite
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER 3b, JUGE 7b |
+| Lancement | `qagent-output/banque-demo/20261129-234753` |
+| Duree | 9 min 48 s |
+
+Resultat livre : 2 tests PASSED, 1 COMPILE_ERROR, 0 bug detecte.
+Avec `--with-review` (versions completes) : **B5 detecte** par `estValide_validIban` (methode retiree).
+
+Deux defauts mis en evidence :
+
+1. **Le JUGE recopie l'exemple du prompt** : 4 reponses reprennent mot pour mot la phrase d'exemple
+   ("The test expects the cap of the specification but the code returns 10.00."), y compris pour un IBAN.
+   Un exemple trop realiste influence un petit modele. Correction : format avec des emplacements neutres (`<...>`).
+2. La preuve "le test utilise un exemple de la specification" ne voyait pas l'exemple norvegien car il etait
+   dans une ligne de `@CsvSource` (`"NO93 8601 1117 947, true"`). Correction : comparaison cellule par cellule.
+   Limite connue : la preuve ne verifie pas que le test attend la meme chose que la specification pour cet exemple.

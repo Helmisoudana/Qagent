@@ -3,7 +3,10 @@
  */
 package com.qagent.application.support;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -60,10 +63,15 @@ public final class SpecificationEvidence {
         String spec = normalize(specification);
         Matcher m = STRING_LITERAL.matcher(testMethodCode);
         while (m.find()) {
-            String literal = m.group(1);
-            String normalized = normalize(literal);
-            if (normalized.length() >= 8 && spec.contains(normalized)) {
-                return Optional.of(literal);
+            // Une ligne de @CsvSource ("NO93 8601 1117 947, true") est aussi comparee cellule par cellule.
+            List<String> candidates = new ArrayList<>();
+            candidates.add(m.group(1));
+            candidates.addAll(Arrays.asList(m.group(1).split(",")));
+            for (String candidate : candidates) {
+                String normalized = normalize(candidate);
+                if (normalized.length() >= 8 && spec.contains(normalized)) {
+                    return Optional.of(candidate.strip());
+                }
             }
         }
         return Optional.empty();

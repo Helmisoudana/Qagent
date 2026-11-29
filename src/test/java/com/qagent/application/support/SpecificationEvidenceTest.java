@@ -68,6 +68,19 @@ class SpecificationEvidenceTest {
     }
 
     @Test
+    void should_find_an_example_of_the_specification_inside_a_csv_source_row() {
+        String method = """
+                @ParameterizedTest
+                @CsvSource({"FR76 3000 6000 0112 3456 7890 188, false", "NO93 8601 1117 947, true"})
+                void estValide_validIban(String iban, boolean expected) {
+                    assertThat(validateur.estValide(iban)).isEqualTo(expected);
+                }
+                """;
+
+        assertThat(SpecificationEvidence.literalInSpecification(method, IBAN_SPEC)).contains("NO93 8601 1117 947");
+    }
+
+    @Test
     void should_ignore_short_literals_and_literals_absent_from_the_specification() {
         String method = """
                 void t() {

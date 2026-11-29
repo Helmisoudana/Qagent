@@ -93,14 +93,13 @@ public final class PromptCatalog {
                     - If the test expects something the specification does not say, or the test is badly written,
                       the TEST is wrong.
                     Answer in exactly three lines, in this format (no numbering, no markdown):
-                    CODE
-                    QUOTE: "Les frais sont plafonnes a 5,00 EUR."
-                    The test expects the cap of the specification but the code returns 10.00.
+                    <CODE or TEST>
+                    QUOTE: "<sentence copied from the specification>"
+                    <one short sentence about THIS test>
 
-                    Line 1 is CODE or TEST. Line 2 starts with QUOTE: and contains the sentence of the
-                    specification that defines the expected behaviour, copied EXACTLY, word for word: it is
-                    checked automatically and an invented or paraphrased quote makes your answer invalid.
-                    Line 3 is one short sentence explaining your decision.
+                    The QUOTE is the sentence of the specification that defines the expected behaviour,
+                    copied EXACTLY, word for word: it is checked automatically and an invented or paraphrased
+                    quote makes your answer invalid.
                     """;
         };
     }
