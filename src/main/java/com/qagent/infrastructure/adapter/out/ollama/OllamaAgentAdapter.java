@@ -78,6 +78,10 @@ public class OllamaAgentAdapter implements LlmAgentPort {
 
                 if (response != null && response.message() != null
                         && response.message().content() != null && !response.message().content().isBlank()) {
+                    if ("length".equals(response.doneReason())) {
+                        log.warn("Response of role {} truncated at max-tokens={} (model {}): the code may be incomplete",
+                                role, agent.maxTokens(), agent.model());
+                    }
                     return response.message().content();
                 }
                 lastError = "empty response";

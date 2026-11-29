@@ -92,6 +92,14 @@ class OllamaAgentAdapterIT {
     }
 
     @Test
+    void should_return_content_even_when_truncated_by_max_tokens() {
+        respond(200, "{\"message\":{\"role\":\"assistant\",\"content\":\"class A {\"},\"done_reason\":\"length\"}");
+
+        assertThat(adapter.chat(AgentRole.FIXER, "sys", "user")).isEqualTo("class A {");
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
     void should_retry_when_response_is_empty() {
         respond(200, message(""));
         respond(200, message("second try"));

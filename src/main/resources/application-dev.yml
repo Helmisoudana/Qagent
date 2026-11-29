@@ -10,8 +10,8 @@ qagent:
     timeout-seconds: 180
     max-retries: 1
     retry-backoff-millis: 500
-    # ~40 s maximum par reponse a 50 tokens/s
-    max-tokens: 2048
+    # ~60 s maximum par reponse a 50 tokens/s (2048 coupait les fichiers de test)
+    max-tokens: 3072
 
 logging:
   level:

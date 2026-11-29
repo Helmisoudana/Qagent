@@ -21,6 +21,10 @@ public final class PromptCatalog {
              */
             """;
 
+    /** Un petit modele ecrit des fichiers trop longs, coupes par la limite de tokens : on fixe une taille. */
+    private static final String SIZE_RULE = "- Keep the file SHORT: at most 8 test methods, at most 5 rows per "
+            + "@CsvSource or @ValueSource, under 150 lines. Prefer a few meaningful cases (nominal, limits, errors).";
+
     private PromptCatalog() {
     }
 
@@ -73,7 +77,8 @@ public final class PromptCatalog {
                        - <testMethodName>: BUG - <short reason>
                        - <testMethodName>: TEST_ERROR - <short reason>
                        with one line per failing test method.
-                    2. Then ONE complete Java file inside a single ```java block.
+                    2. Then ONE complete Java file inside a single ```java block. Keep it short: under 150 lines;
+                       remove redundant cases rather than adding new ones.
                     """ + HEADER_RULE;
         };
     }
@@ -222,7 +227,8 @@ public final class PromptCatalog {
                     - Use @ParameterizedTest when several inputs share the same behaviour.
                     - Name tests should_<expectedResult>_when_<condition> and use Given / When / Then comments.
                     - No network, no database, no filesystem, no Thread.sleep.
-                    - Output the full file with all imports.""";
+                    %s
+                    - Output the full file with all imports.""".formatted(SIZE_RULE);
         }
         String specific = switch (kind) {
             case CONTROLLER -> "Use @WebMvcTest(<Controller>.class) with MockMvc and @MockBean for the use cases / ports. "
@@ -243,6 +249,7 @@ public final class PromptCatalog {
                 - Use @ActiveProfiles("test") when a Spring context is started.
                 - Tests must be independent, deterministic and clean up their data.
                 - Name tests should_<expectedResult>_when_<condition>.
-                - Output the full file with all imports.""".formatted(specific);
+                - %s
+                - Output the full file with all imports.""".formatted(specific, SIZE_RULE.substring(2));
     }
 }
