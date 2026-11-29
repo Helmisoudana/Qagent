@@ -83,6 +83,8 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
                 m.put("file", t.outputFile());
                 m.put("agents", t.agents().stream().map(Enum::name).toList());
                 m.put("suspectedBugs", t.suspectedBugs());
+                m.put("autoRepairs", t.autoRepairs());
+                m.put("removedTests", t.removedTests());
                 return m;
             }).toList();
 
@@ -126,12 +128,15 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
         sb.append("- Tests generated: ").append(r.tests().size()).append('\n');
         countByStatus(r).forEach((status, n) -> sb.append("  - ").append(status).append(": ").append(n).append('\n'));
         sb.append('\n');
-        sb.append("| Source | Type | Status | Fixes | Test file | Agents |\n|---|---|---|---|---|---|\n");
+        sb.append("| Source | Type | Status | Auto-repairs | Fixes | Removed tests | Test file | Agents |\n")
+                .append("|---|---|---|---|---|---|---|---|\n");
         for (GeneratedTest t : r.tests()) {
             sb.append("| ").append(t.sourcePath())
                     .append(" | ").append(t.type())
                     .append(" | ").append(t.status())
+                    .append(" | ").append(t.autoRepairs().size())
                     .append(" | ").append(t.fixAttempts())
+                    .append(" | ").append(t.removedTests().size())
                     .append(" | ").append(t.outputFile())
                     .append(" | ").append(String.join(" > ", t.agents().stream().map(Enum::name).toList()))
                     .append(" |\n");

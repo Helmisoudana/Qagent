@@ -5,6 +5,7 @@ package com.qagent.application.service;
 
 import com.qagent.application.port.out.LlmAgentPort;
 import com.qagent.application.port.out.TestCodeEditorPort;
+import com.qagent.application.port.out.TestRepairPort;
 import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.prompt.PromptCatalog;
 import com.qagent.application.support.FixerVerdicts;
@@ -34,6 +35,7 @@ import java.util.Set;
  * <ol>
  *   <li>Le test est compile et execute dans la copie isolee du projet.</li>
  *   <li>S'il passe : PASSED.</li>
+ *   <li>Erreur de compilation : d'abord des reparations sans IA (imports, constantes), sans compter de tentative.</li>
  *   <li>Sinon le FIXER recoit les erreurs reelles et renvoie un test corrige, plus un verdict par test en echec :
  *       BUG (le code viole sa specification) ou TEST_ERROR (le test est faux).</li>
  *   <li>Si tous les tests encore en echec sont des BUG : SUSPECTED_BUG (l'assertion est conservee).</li>
@@ -45,16 +47,20 @@ import java.util.Set;
 public class TestExecutionLoop {
 
     private static final Logger log = LoggerFactory.getLogger(TestExecutionLoop.class);
+    private static final int MAX_REPAIR_PASSES = 3;
 
     private final LlmAgentPort llm;
     private final TestRunnerPort runner;
     private final TestCodeEditorPort editor;
+    private final TestRepairPort repairer;
     private final int maxFixAttempts;
 
-    public TestExecutionLoop(LlmAgentPort llm, TestRunnerPort runner, TestCodeEditorPort editor, int maxFixAttempts) {
+    public TestExecutionLoop(LlmAgentPort llm, TestRunnerPort runner, TestCodeEditorPort editor,
+                             TestRepairPort repairer, int maxFixAttempts) {
         this.llm = llm;
         this.runner = runner;
         this.editor = editor;
+        this.repairer = repairer;
         this.maxFixAttempts = Math.max(0, maxFixAttempts);
     }
 
@@ -63,6 +69,7 @@ public class TestExecutionLoop {
         List<AgentRole> agents = new ArrayList<>(initial.agents());
         Map<String, SuspectedBug> bugs = new LinkedHashMap<>();
         int fixes = 0;
+        int repairPasses = 0;
 
         while (true) {
             TestRunResult result = run(workspace, test, fixes + 1);
@@ -72,6 +79,14 @@ public class TestExecutionLoop {
             }
             if (result.outcome() == RunOutcome.ERROR) {
                 return test.withExecution(TestStatus.NOT_RUN, fixes, List.of(), result.feedback(), agents);
+            }
+            if (result.outcome() == RunOutcome.COMPILE_ERROR && repairPasses < MAX_REPAIR_PASSES) {
+                Optional<GeneratedTest> repaired = autoRepair(test, result, source);
+                if (repaired.isPresent()) {
+                    repairPasses++;
+                    test = repaired.get();
+                    continue;
+                }
             }
             if (allFailuresAreBugs(result, bugs)) {
                 return test.withExecution(TestStatus.SUSPECTED_BUG, fixes, bugsAmong(bugs, result), result.feedback(), agents);
@@ -133,6 +148,18 @@ public class TestExecutionLoop {
                     rerun.feedback(), agents, removed);
         }
         return test.withExecution(TestStatus.FAILED, fixes, bugsAmong(bugs, result), result.feedback(), agents);
+    }
+
+    /** Reparations sans IA ; vide si aucune regle ne s'applique ou si le code ne change pas. */
+    private Optional<GeneratedTest> autoRepair(GeneratedTest test, TestRunResult result, SourceUnit source) {
+        Optional<TestRepairPort.Repair> repair = repairer.repair(test.content(), result.compileErrors(), source);
+        if (repair.isEmpty() || repair.get().code().strip().equals(test.content().strip())) {
+            return Optional.empty();
+        }
+        log.info("{}: auto-repaired without LLM {}", test.testClassName(), repair.get().repairs());
+        List<String> all = new ArrayList<>(test.autoRepairs());
+        all.addAll(repair.get().repairs());
+        return Optional.of(test.withContent(repair.get().code()).withAutoRepairs(all));
     }
 
     private TestRunResult run(TestWorkspace workspace, GeneratedTest test, int attempt) {

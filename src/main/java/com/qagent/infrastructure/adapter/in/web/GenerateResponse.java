@@ -23,7 +23,8 @@ public record GenerateResponse(
         List<String> failures) {
 
     public record TestSummary(String source, String type, String testClass, String status, int fixAttempts,
-                              String file, List<String> agents, List<SuspectedBug> suspectedBugs) {
+                              String file, List<String> agents, List<SuspectedBug> suspectedBugs,
+                              List<String> autoRepairs, List<String> removedTests) {
 
         static TestSummary from(GeneratedTest t) {
             return new TestSummary(
@@ -34,7 +35,9 @@ public record GenerateResponse(
                     t.fixAttempts(),
                     t.outputFile(),
                     t.agents().stream().map(Enum::name).toList(),
-                    t.suspectedBugs());
+                    t.suspectedBugs(),
+                    t.autoRepairs(),
+                    t.removedTests());
         }
     }
 

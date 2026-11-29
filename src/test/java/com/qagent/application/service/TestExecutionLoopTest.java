@@ -5,10 +5,12 @@ package com.qagent.application.service;
 
 import com.qagent.application.port.out.LlmAgentPort;
 import com.qagent.application.port.out.TestCodeEditorPort;
+import com.qagent.application.port.out.TestRepairPort;
 import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.support.TestCodeSanitizer;
 import com.qagent.domain.exception.QAgentException;
 import com.qagent.domain.model.AgentRole;
+import com.qagent.domain.model.CompileError;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.RunOutcome;
 import com.qagent.domain.model.SourceKind;
@@ -49,13 +51,14 @@ class TestExecutionLoopTest {
     @Mock LlmAgentPort llm;
     @Mock TestRunnerPort runner;
     @Mock TestCodeEditorPort editor;
+    @Mock TestRepairPort repairer;
 
     private TestExecutionLoop loop;
     private GeneratedTest initial;
 
     @BeforeEach
     void setUp() {
-        loop = new TestExecutionLoop(llm, runner, editor, 3);
+        loop = new TestExecutionLoop(llm, runner, editor, repairer, 3);
         // Comme en production : le code initial sort du nettoyeur (avec l'en-tete auteur).
         initial = GeneratedTest.of(SOURCE, TestType.UNIT, TestCodeSanitizer.clean("class FeesTest { v1 }"),
                 List.of(AgentRole.GENERALIST));
@@ -87,6 +90,36 @@ class TestExecutionLoopTest {
         assertThat(result.fixAttempts()).isZero();
         assertThat(result.agents()).containsExactly(AgentRole.GENERALIST);
         verify(llm, never()).chat(any(), anyString(), anyString());
+    }
+
+    @Test
+    void should_repair_compile_errors_without_llm_before_calling_the_fixer() {
+        TestRunResult missingImport = new TestRunResult(RunOutcome.COMPILE_ERROR, 0, List.of(), "cannot find symbol", 10,
+                List.of(new CompileError(3, "cannot find symbol", "class BigDecimal")));
+        when(runner.run(eq(WS), any())).thenReturn(missingImport, passed());
+        when(repairer.repair(anyString(), eq(missingImport.compileErrors()), eq(SOURCE)))
+                .thenReturn(Optional.of(new TestRepairPort.Repair("import java.math.BigDecimal; class FeesTest { v1 }",
+                        List.of("import java.math.BigDecimal"))));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.fixAttempts()).isZero();
+        assertThat(result.autoRepairs()).containsExactly("import java.math.BigDecimal");
+        assertThat(result.content()).startsWith("import java.math.BigDecimal;");
+        verify(llm, never()).chat(any(), anyString(), anyString());
+    }
+
+    @Test
+    void should_call_the_fixer_when_auto_repair_does_not_apply() {
+        when(runner.run(eq(WS), any())).thenReturn(compileError("incompatible types"), passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("", "class FeesTest { v2 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.fixAttempts()).isEqualTo(1);
+        assertThat(result.autoRepairs()).isEmpty();
     }
 
     @Test

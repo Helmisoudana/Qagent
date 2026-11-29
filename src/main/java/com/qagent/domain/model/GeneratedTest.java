@@ -10,6 +10,7 @@ import java.util.List;
  * @param suspectedBugs methodes de test qui revelent un bug probable du code
  * @param lastError     derniere sortie d'erreur (compilation ou echec), vide si le test passe
  * @param removedTests  methodes de test fausses retirees automatiquement pour garder le reste de la classe
+ * @param autoRepairs   reparations faites sans IA (imports ajoutes, constantes prefixees...)
  */
 public record GeneratedTest(
         String sourcePath,
@@ -23,13 +24,15 @@ public record GeneratedTest(
         int fixAttempts,
         List<SuspectedBug> suspectedBugs,
         String lastError,
-        List<String> removedTests) {
+        List<String> removedTests,
+        List<String> autoRepairs) {
 
     public GeneratedTest {
         agents = List.copyOf(agents);
         suspectedBugs = suspectedBugs == null ? List.of() : List.copyOf(suspectedBugs);
         lastError = lastError == null ? "" : lastError;
         removedTests = removedTests == null ? List.of() : List.copyOf(removedTests);
+        autoRepairs = autoRepairs == null ? List.of() : List.copyOf(autoRepairs);
     }
 
     public static GeneratedTest of(SourceUnit source, TestType type, String content, List<AgentRole> agents) {
@@ -45,12 +48,18 @@ public record GeneratedTest(
                 0,
                 List.of(),
                 "",
+                List.of(),
                 List.of());
     }
 
     public GeneratedTest withContent(String newContent) {
         return new GeneratedTest(sourcePath, sourceClass, packageName, type, testClassName, newContent, agents,
-                status, fixAttempts, suspectedBugs, lastError, removedTests);
+                status, fixAttempts, suspectedBugs, lastError, removedTests, autoRepairs);
+    }
+
+    public GeneratedTest withAutoRepairs(List<String> repairs) {
+        return new GeneratedTest(sourcePath, sourceClass, packageName, type, testClassName, content, agents,
+                status, fixAttempts, suspectedBugs, lastError, removedTests, repairs);
     }
 
     public GeneratedTest withExecution(TestStatus newStatus, int attempts, List<SuspectedBug> bugs, String error,
@@ -61,7 +70,7 @@ public record GeneratedTest(
     public GeneratedTest withExecution(TestStatus newStatus, int attempts, List<SuspectedBug> bugs, String error,
                                        List<AgentRole> newAgents, List<String> removed) {
         return new GeneratedTest(sourcePath, sourceClass, packageName, type, testClassName, content, newAgents,
-                newStatus, attempts, bugs, error, removed);
+                newStatus, attempts, bugs, error, removed, autoRepairs);
     }
 
     /** Nom complet de la classe de test, ex. com.demo.FooTest. */

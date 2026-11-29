@@ -1,0 +1,208 @@
+/*
+ * Auteur : helmi soudana / QAgent
+ */
+package com.qagent.infrastructure.adapter.out.parser;
+
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParseResult;
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.ImportDeclaration;
+import com.github.javaparser.ast.Modifier;
+import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.TypeDeclaration;
+import com.github.javaparser.ast.body.VariableDeclarator;
+import com.github.javaparser.ast.expr.FieldAccessExpr;
+import com.github.javaparser.ast.expr.NameExpr;
+import com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter;
+import com.qagent.application.port.out.TestRepairPort;
+import com.qagent.domain.model.CompileError;
+import com.qagent.domain.model.SourceUnit;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Reparations sans IA des erreurs "cannot find symbol" les plus frequentes dans les tests generes :
+ * <ol>
+ *   <li>classe sans import (BigDecimal, CompteType, Test, Mock...) : ajout de l'import ;</li>
+ *   <li>methode statique sans import (assertThat, when, assertEquals...) : ajout de l'import statique ;</li>
+ *   <li>constante de la classe testee sans prefixe (FRAIS_MAX) : remplacee par CalculateurFrais.FRAIS_MAX.</li>
+ * </ol>
+ */
+@Component
+public class JavaParserTestRepairer implements TestRepairPort {
+
+    private static final Pattern DEPENDENCY_HEADER = Pattern.compile("^// ([\\w.]+)$", Pattern.MULTILINE);
+
+    /** Types courants dans un test : JDK, JUnit 5, Mockito, Spring Boot Test. */
+    private static final Map<String, String> KNOWN_TYPES = new HashMap<>();
+    /** Methodes utilisees en import statique dans les tests. */
+    private static final Map<String, String> STATIC_METHODS = new HashMap<>();
+
+    static {
+        register(KNOWN_TYPES, "java.math", "BigDecimal", "BigInteger", "RoundingMode", "MathContext");
+        register(KNOWN_TYPES, "java.util", "List", "Map", "Set", "Optional", "ArrayList", "HashMap", "HashSet",
+                "LinkedHashMap", "Arrays", "Collections", "UUID", "Objects", "Collection");
+        register(KNOWN_TYPES, "java.util.stream", "Stream", "Collectors", "IntStream");
+        register(KNOWN_TYPES, "java.time", "Instant", "LocalDate", "LocalDateTime", "Clock", "ZoneOffset", "ZoneId",
+                "Duration", "Period");
+        register(KNOWN_TYPES, "java.nio.file", "Path", "Files", "Paths");
+        register(KNOWN_TYPES, "org.junit.jupiter.api", "Test", "BeforeEach", "AfterEach", "BeforeAll", "AfterAll",
+                "DisplayName", "Nested", "Disabled", "TestInstance", "Assertions");
+        register(KNOWN_TYPES, "org.junit.jupiter.api.extension", "ExtendWith");
+        register(KNOWN_TYPES, "org.junit.jupiter.api.io", "TempDir");
+        register(KNOWN_TYPES, "org.junit.jupiter.params", "ParameterizedTest");
+        register(KNOWN_TYPES, "org.junit.jupiter.params.provider", "CsvSource", "ValueSource", "MethodSource",
+                "NullSource", "EmptySource", "NullAndEmptySource", "EnumSource", "Arguments");
+        register(KNOWN_TYPES, "org.mockito", "Mock", "InjectMocks", "Spy", "Captor", "ArgumentCaptor", "Mockito",
+                "InOrder");
+        register(KNOWN_TYPES, "org.mockito.junit.jupiter", "MockitoExtension");
+        register(KNOWN_TYPES, "org.springframework.boot.test.context", "SpringBootTest");
+        register(KNOWN_TYPES, "org.springframework.boot.test.autoconfigure.web.servlet", "WebMvcTest",
+                "AutoConfigureMockMvc");
+        register(KNOWN_TYPES, "org.springframework.boot.test.autoconfigure.orm.jpa", "DataJpaTest", "TestEntityManager");
+        register(KNOWN_TYPES, "org.springframework.boot.test.mock.mockito", "MockBean");
+        register(KNOWN_TYPES, "org.springframework.test.web.servlet", "MockMvc");
+        register(KNOWN_TYPES, "org.springframework.test.context", "ActiveProfiles");
+        register(KNOWN_TYPES, "org.springframework.http", "MediaType", "HttpStatus");
+        register(KNOWN_TYPES, "org.springframework.beans.factory.annotation", "Autowired");
+
+        register(STATIC_METHODS, "org.assertj.core.api.Assertions", "assertThat", "assertThatThrownBy",
+                "assertThatCode", "assertThatExceptionOfType", "assertThatIllegalArgumentException",
+                "assertThatNullPointerException", "within", "tuple", "entry");
+        register(STATIC_METHODS, "org.junit.jupiter.api.Assertions", "assertEquals", "assertNotEquals", "assertTrue",
+                "assertFalse", "assertNull", "assertNotNull", "assertThrows", "assertDoesNotThrow", "assertSame",
+                "assertNotSame", "assertAll", "assertArrayEquals", "assertIterableEquals");
+        register(STATIC_METHODS, "org.mockito.Mockito", "when", "verify", "mock", "spy", "times", "never", "atLeast",
+                "atLeastOnce", "atMost", "doThrow", "doReturn", "doNothing", "doAnswer", "verifyNoInteractions",
+                "verifyNoMoreInteractions", "inOrder", "reset", "lenient");
+        register(STATIC_METHODS, "org.mockito.ArgumentMatchers", "any", "anyString", "anyInt", "anyLong", "anyList",
+                "anyBoolean", "anyDouble", "eq", "isNull", "notNull", "argThat");
+        register(STATIC_METHODS, "org.junit.jupiter.params.provider.Arguments", "arguments");
+        register(STATIC_METHODS, "org.springframework.test.web.servlet.request.MockMvcRequestBuilders",
+                "get", "post", "put", "delete", "patch");
+        register(STATIC_METHODS, "org.springframework.test.web.servlet.result.MockMvcResultMatchers",
+                "status", "jsonPath");
+    }
+
+    private static void register(Map<String, String> map, String owner, String... names) {
+        for (String name : names) {
+            map.put(name, owner + "." + name);
+        }
+    }
+
+    @Override
+    public Optional<Repair> repair(String testCode, List<CompileError> errors, SourceUnit source) {
+        Optional<CompilationUnit> parsed = parse(testCode);
+        if (parsed.isEmpty() || errors.isEmpty()) {
+            return Optional.empty();
+        }
+        CompilationUnit cu = LexicalPreservingPrinter.setup(parsed.get());
+        String testPackage = cu.getPackageDeclaration().map(p -> p.getNameAsString()).orElse("");
+
+        Map<String, String> projectTypes = projectTypes(source);
+        Set<String> constants = accessibleStaticFields(source);
+        Set<String> declaredInTest = new LinkedHashSet<>();
+        cu.findAll(VariableDeclarator.class).forEach(v -> declaredInTest.add(v.getNameAsString()));
+
+        Set<String> repairs = new LinkedHashSet<>();
+        for (CompileError error : errors) {
+            if (!error.isMissingSymbol()) {
+                continue;
+            }
+            String kind = error.symbolKind();
+            String name = error.symbolName();
+            if (name.isEmpty()) {
+                continue;
+            }
+            if (kind.equals("variable") && constants.contains(name) && !declaredInTest.contains(name)) {
+                if (qualifyConstant(cu, source.className(), name)) {
+                    repairs.add(source.className() + "." + name);
+                }
+            } else if (kind.equals("class") || kind.equals("variable") && Character.isUpperCase(name.charAt(0))) {
+                String fqn = projectTypes.getOrDefault(name, KNOWN_TYPES.get(name));
+                if (fqn != null && !samePackage(fqn, testPackage) && !imported(cu, fqn, false)) {
+                    cu.addImport(fqn);
+                    repairs.add("import " + fqn);
+                }
+            } else if (kind.equals("method")) {
+                String member = STATIC_METHODS.get(name);
+                if (member != null && !imported(cu, member, true)) {
+                    cu.addImport(member, true, false);
+                    repairs.add("import static " + member);
+                }
+            }
+        }
+        if (repairs.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Repair(LexicalPreservingPrinter.print(cu), new ArrayList<>(repairs)));
+    }
+
+    /** Types du projet connus pour cette classe : ses imports, les signatures de ses dependances, elle-meme. */
+    private static Map<String, String> projectTypes(SourceUnit source) {
+        Map<String, String> types = new HashMap<>();
+        parse(source.content()).ifPresent(cu -> cu.getImports().stream()
+                .filter(i -> !i.isStatic() && !i.isAsterisk())
+                .map(ImportDeclaration::getNameAsString)
+                .forEach(fqn -> types.put(simpleName(fqn), fqn)));
+        Matcher m = DEPENDENCY_HEADER.matcher(source.dependencies());
+        while (m.find()) {
+            types.put(simpleName(m.group(1)), m.group(1));
+        }
+        String self = source.packageName().isEmpty() ? source.className() : source.packageName() + "." + source.className();
+        types.put(source.className(), self);
+        return types;
+    }
+
+    /** Champs statiques non prives de la classe testee (constantes utilisables depuis un test du meme package). */
+    private static Set<String> accessibleStaticFields(SourceUnit source) {
+        Set<String> fields = new LinkedHashSet<>();
+        parse(source.content()).ifPresent(cu -> cu.getTypes().stream()
+                .filter(t -> t.getNameAsString().equals(source.className()))
+                .findFirst()
+                .map(TypeDeclaration::getFields)
+                .orElse(List.of())
+                .stream()
+                .filter(FieldDeclaration::isStatic)
+                .filter(f -> !f.hasModifier(Modifier.Keyword.PRIVATE))
+                .forEach(f -> f.getVariables().forEach(v -> fields.add(v.getNameAsString()))));
+        return fields;
+    }
+
+    private static boolean qualifyConstant(CompilationUnit cu, String className, String name) {
+        List<NameExpr> uses = cu.findAll(NameExpr.class, n -> n.getNameAsString().equals(name));
+        uses.forEach(n -> n.replace(new FieldAccessExpr(new NameExpr(className), name)));
+        return !uses.isEmpty();
+    }
+
+    private static boolean imported(CompilationUnit cu, String name, boolean isStatic) {
+        String owner = name.substring(0, name.lastIndexOf('.'));
+        return cu.getImports().stream().anyMatch(i -> i.isStatic() == isStatic
+                && (i.getNameAsString().equals(name) || i.isAsterisk() && i.getNameAsString().equals(owner)));
+    }
+
+    private static boolean samePackage(String fqn, String testPackage) {
+        int dot = fqn.lastIndexOf('.');
+        return dot > 0 && fqn.substring(0, dot).equals(testPackage);
+    }
+
+    private static String simpleName(String fqn) {
+        return fqn.substring(fqn.lastIndexOf('.') + 1);
+    }
+
+    private static Optional<CompilationUnit> parse(String content) {
+        ParseResult<CompilationUnit> result = new JavaParser(new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_17)).parse(content);
+        return result.isSuccessful() ? result.getResult() : Optional.empty();
+    }
+}

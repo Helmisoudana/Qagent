@@ -3,6 +3,8 @@
  */
 package com.qagent.infrastructure.adapter.out.build;
 
+import com.qagent.domain.model.CompileError;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -111,6 +113,34 @@ final class MavenOutputParser {
             }
         }
         return String.join("\n", frames);
+    }
+
+    /** Erreurs de compilation du fichier de test sous forme structuree (une par ligne et message). */
+    static List<CompileError> parseCompileErrors(String output, String testRelativePath) {
+        String suffix = testRelativePath.replace('\\', '/');
+        Map<String, CompileError> errors = new LinkedHashMap<>();
+        String[] lines = output.split("\\R");
+        for (int i = 0; i < lines.length; i++) {
+            Matcher m = ERROR_AT.matcher(lines[i]);
+            if (!m.find() || !m.group(1).replace('\\', '/').endsWith(suffix)) {
+                continue;
+            }
+            int lineNumber = Integer.parseInt(m.group(2));
+            String message = m.group(4).trim();
+            String symbol = "";
+            for (int j = i + 1; j < lines.length; j++) {
+                Matcher d = DETAIL.matcher(lines[j]);
+                if (!d.find()) {
+                    break;
+                }
+                if (d.group(1).equals("symbol")) {
+                    symbol = d.group(2).trim();
+                }
+            }
+            CompileError error = new CompileError(lineNumber, message, symbol);
+            errors.merge(lineNumber + ":" + message, error, (old, neu) -> old.symbol().isEmpty() ? neu : old);
+        }
+        return new ArrayList<>(errors.values());
     }
 
     /** Nom de methode sans parametres ni indice : "should_x(BigDecimal)[2]" -> "should_x". */

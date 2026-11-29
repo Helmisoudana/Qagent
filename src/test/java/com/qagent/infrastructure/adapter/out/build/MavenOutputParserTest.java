@@ -3,9 +3,12 @@
  */
 package com.qagent.infrastructure.adapter.out.build;
 
+import com.qagent.domain.model.CompileError;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +48,15 @@ class MavenOutputParserTest {
                   error: cannot find symbol
                   symbol: class CompteType
                   location: class com.demo.banque.service.CalculateurFraisTest""");
+    }
+
+    @Test
+    void should_parse_structured_compile_errors_of_the_test_file_only() {
+        List<CompileError> errors = MavenOutputParser.parseCompileErrors(OUTPUT, TEST_PATH);
+
+        assertThat(errors).containsExactly(new CompileError(4, "cannot find symbol", "class CompteType"));
+        assertThat(errors.get(0).symbolKind()).isEqualTo("class");
+        assertThat(errors.get(0).symbolName()).isEqualTo("CompteType");
     }
 
     @Test

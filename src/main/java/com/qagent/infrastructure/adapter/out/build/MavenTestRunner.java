@@ -101,7 +101,8 @@ public class MavenTestRunner implements TestRunnerPort {
             }
             if (MavenOutputParser.isCompilationFailure(result.output())) {
                 return new TestRunResult(RunOutcome.COMPILE_ERROR, 0, List.of(),
-                        MavenOutputParser.compileErrors(result.output(), test.relativePath(), test.content()), duration);
+                        MavenOutputParser.compileErrors(result.output(), test.relativePath(), test.content()), duration,
+                        MavenOutputParser.parseCompileErrors(result.output(), test.relativePath()));
             }
             Path report = reports.resolve("TEST-" + test.qualifiedTestClassName() + ".xml");
             if (!Files.isRegularFile(report)) {
