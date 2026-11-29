@@ -6,9 +6,12 @@ package com.qagent.infrastructure.adapter.out.filesystem;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qagent.application.port.out.TestOutputPort;
 import com.qagent.domain.exception.QAgentException;
+import com.qagent.domain.model.CoverageResult;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.GenerationReport;
+import com.qagent.domain.model.MutationResult;
 import com.qagent.domain.model.OutputContext;
+import com.qagent.domain.model.QualityReport;
 import com.qagent.domain.model.SuspectedBug;
 import com.qagent.domain.model.TestStatus;
 import com.qagent.infrastructure.config.QAgentProperties;
@@ -95,6 +98,7 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
                 m.put("autoRepairs", t.autoRepairs());
                 m.put("removedTests", t.removedTests());
                 m.put("reviewFile", t.reviewContent().isBlank() ? null : t.reviewFile());
+                m.put("quality", quality(t.quality()));
                 return m;
             }).toList();
 
@@ -115,6 +119,37 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
         } catch (IOException e) {
             throw new QAgentException("Unable to write report: " + e.getMessage(), e);
         }
+    }
+
+    private static Map<String, Object> quality(QualityReport q) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("measured", q.measured());
+        if (!q.note().isBlank()) {
+            m.put("note", q.note());
+        }
+        if (q.measured()) {
+            CoverageResult c = q.coverage();
+            m.put("lines", Map.of("covered", c.linesCovered(), "total", c.linesTotal()));
+            m.put("branches", Map.of("covered", c.branchesCovered(), "total", c.branchesTotal()));
+            MutationResult mu = q.mutation();
+            m.put("mutation", Map.of("killed", mu.killed(), "total", mu.total()));
+            m.put("mutationBefore", Map.of("killed", q.initialMutation().killed(), "total", q.initialMutation().total()));
+            m.put("mutationRounds", q.rounds());
+            m.put("survivors", mu.survivors());
+        }
+        return m;
+    }
+
+    private static String mutationCell(QualityReport q) {
+        if (!q.measured() || q.mutation().total() == 0) {
+            return "-";
+        }
+        String now = q.mutation().killed() + "/" + q.mutation().total() + " (" + percent(q.mutation().score()) + ")";
+        return q.rounds() == 0 ? now : q.initialMutation().killed() + "/" + q.initialMutation().total() + " -> " + now;
+    }
+
+    private static String percent(double value) {
+        return value < 0 ? "-" : Math.round(value) + " %";
     }
 
     private Path runDirectory(OutputContext context) {
@@ -138,8 +173,8 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
         sb.append("- Tests generated: ").append(r.tests().size()).append('\n');
         countByStatus(r).forEach((status, n) -> sb.append("  - ").append(status).append(": ").append(n).append('\n'));
         sb.append('\n');
-        sb.append("| Source | Type | Status | Auto-repairs | Fixes | Removed tests | Test file | Agents |\n")
-                .append("|---|---|---|---|---|---|---|---|\n");
+        sb.append("| Source | Type | Status | Auto-repairs | Fixes | Removed tests | Lines | Branches | Mutation score | Test file | Agents |\n")
+                .append("|---|---|---|---|---|---|---|---|---|---|---|\n");
         for (GeneratedTest t : r.tests()) {
             sb.append("| ").append(t.sourcePath())
                     .append(" | ").append(t.type())
@@ -147,6 +182,9 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
                     .append(" | ").append(t.autoRepairs().size())
                     .append(" | ").append(t.fixAttempts())
                     .append(" | ").append(t.removedTests().size())
+                    .append(" | ").append(t.quality().measured() ? percent(t.quality().coverage().linePercent()) : "-")
+                    .append(" | ").append(t.quality().measured() ? percent(t.quality().coverage().branchPercent()) : "-")
+                    .append(" | ").append(mutationCell(t.quality()))
                     .append(" | ").append(t.outputFile())
                     .append(" | ").append(String.join(" > ", t.agents().stream().map(Enum::name).toList()))
                     .append(" |\n");

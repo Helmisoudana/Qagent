@@ -16,6 +16,7 @@ public record QAgentProperties(
         @DefaultValue Ollama ollama,
         @DefaultValue Output output,
         @DefaultValue Execution execution,
+        @DefaultValue Quality quality,
         Map<AgentRole, Agent> agents) {
 
     public record Ollama(
@@ -43,6 +44,20 @@ public record QAgentProperties(
             @DefaultValue("300") int timeoutSeconds,
             String mavenCommand,
             String workspaceDirectory) {
+    }
+
+    /**
+     * Mesure de la qualite des tests valides : couverture (JaCoCo) et analyse de mutation (PIT), puis tours
+     * d'amelioration sur les mutants survivants. Les plugins sont lances dans la copie isolee du projet.
+     */
+    public record Quality(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("true") boolean mutationEnabled,
+            @DefaultValue("1") int maxMutationRounds,
+            @DefaultValue("600") int timeoutSeconds,
+            @DefaultValue("0.8.12") String jacocoVersion,
+            @DefaultValue("1.17.0") String pitestVersion,
+            @DefaultValue("1.2.1") String pitestJunit5Version) {
     }
 
     public record Agent(

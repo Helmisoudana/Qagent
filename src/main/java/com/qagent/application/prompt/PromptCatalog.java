@@ -8,6 +8,7 @@ import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.RunOutcome;
 import com.qagent.domain.model.SourceKind;
 import com.qagent.domain.model.SourceUnit;
+import com.qagent.domain.model.SurvivingMutant;
 import com.qagent.domain.model.TestFailure;
 import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.TestType;
@@ -102,6 +103,40 @@ public final class PromptCatalog {
                     quote makes your answer invalid.
                     """;
         };
+    }
+
+    /**
+     * Demande d'ajouter des tests qui detectent les mutants survivants (analyse de mutation PIT).
+     * Chaque mutant est une petite modification du code que les tests actuels ne detectent pas.
+     */
+    public static String mutantPrompt(SourceUnit source, GeneratedTest test, List<SurvivingMutant> survivors) {
+        String[] lines = source.content().split("\\R", -1);
+        String list = survivors.stream().limit(10).map(m -> {
+            String code = m.line() >= 1 && m.line() <= lines.length ? lines[m.line() - 1].strip() : "";
+            return "- line %d in %s(): %s%s".formatted(m.line(), m.method(), m.description(),
+                    code.isEmpty() ? "" : "\n    code: " + code);
+        }).collect(Collectors.joining("\n"));
+        return """
+                Mutation testing changed the class under test in small ways ("mutants") and your tests did NOT
+                detect these changes. Each one is a bug your tests would miss:
+                %s
+
+                Add test methods (keep ALL existing test methods unchanged) that FAIL if one of these changes is
+                made: test exact values at the boundaries (e.g. x == limit), check exact results, check that
+                exceptions are thrown. The expected values must come from the specification (Javadoc).
+                Keep the class name %s and the package %s. Output the COMPLETE test file.
+                %s
+                Class under test:
+                ```java
+                %s
+                ```
+                %s
+                Current test code:
+                ```java
+                %s
+                ```
+                """.formatted(list, test.testClassName(), test.packageName(), SIZE_RULE, source.content(),
+                dependenciesSection(source), test.content());
     }
 
     /** Question courte au JUGE pour un seul test en echec. */

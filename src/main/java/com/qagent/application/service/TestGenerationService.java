@@ -52,6 +52,7 @@ public class TestGenerationService implements GenerateTestsUseCase {
     private final TestOutputPort output;
     private final TestRunnerPort runner;
     private final TestExecutionLoop executionLoop;
+    private final QualityLoop qualityLoop;
     private final Map<AgentMode, TestGenerationStrategy> strategies = new EnumMap<>(AgentMode.class);
 
     public TestGenerationService(GitHistoryPort gitHistory,
@@ -59,12 +60,14 @@ public class TestGenerationService implements GenerateTestsUseCase {
                                  TestOutputPort output,
                                  List<TestGenerationStrategy> strategyList,
                                  TestRunnerPort runner,
-                                 TestExecutionLoop executionLoop) {
+                                 TestExecutionLoop executionLoop,
+                                 QualityLoop qualityLoop) {
         this.gitHistory = gitHistory;
         this.sourceReader = sourceReader;
         this.output = output;
         this.runner = runner;
         this.executionLoop = executionLoop;
+        this.qualityLoop = qualityLoop;
         strategyList.forEach(s -> strategies.put(s.mode(), s));
     }
 
@@ -109,7 +112,7 @@ public class TestGenerationService implements GenerateTestsUseCase {
                     List<GeneratedTest> tests = strategy.generate(source, command.testTypes(), changeContext(entry.getValue()));
                     for (GeneratedTest test : tests) {
                         GeneratedTest checked = workspace.get()
-                                .map(ws -> executionLoop.validate(ws, source, test))
+                                .map(ws -> qualityLoop.measureAndImprove(ws, source, executionLoop.validate(ws, source, test)))
                                 .orElse(test);
                         output.writeTest(context, checked);
                         generated.add(checked);

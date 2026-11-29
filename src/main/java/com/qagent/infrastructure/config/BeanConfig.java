@@ -8,9 +8,11 @@ import com.qagent.application.port.out.GitHistoryPort;
 import com.qagent.application.port.out.LlmAgentPort;
 import com.qagent.application.port.out.SourceCodeReaderPort;
 import com.qagent.application.port.out.TestCodeEditorPort;
+import com.qagent.application.port.out.QualityAnalyzerPort;
 import com.qagent.application.port.out.TestOutputPort;
 import com.qagent.application.port.out.TestRepairPort;
 import com.qagent.application.port.out.TestRunnerPort;
+import com.qagent.application.service.QualityLoop;
 import com.qagent.application.service.TestExecutionLoop;
 import com.qagent.application.service.TestGenerationService;
 import com.qagent.application.service.strategy.MultiAgentStrategy;
@@ -44,12 +46,22 @@ public class BeanConfig {
     }
 
     @Bean
+    public QualityLoop qualityLoop(LlmAgentPort llm, QualityAnalyzerPort analyzer, TestExecutionLoop executionLoop,
+                                   QAgentProperties properties) {
+        QAgentProperties.Quality quality = properties.quality();
+        return new QualityLoop(llm, analyzer, executionLoop, quality.enabled(), quality.mutationEnabled(),
+                quality.maxMutationRounds());
+    }
+
+    @Bean
     public GenerateTestsUseCase generateTestsUseCase(GitHistoryPort gitHistory,
                                                      SourceCodeReaderPort sourceReader,
                                                      TestOutputPort output,
                                                      List<TestGenerationStrategy> strategies,
                                                      TestRunnerPort runner,
-                                                     TestExecutionLoop executionLoop) {
-        return new TestGenerationService(gitHistory, sourceReader, output, strategies, runner, executionLoop);
+                                                     TestExecutionLoop executionLoop,
+                                                     QualityLoop qualityLoop) {
+        return new TestGenerationService(gitHistory, sourceReader, output, strategies, runner, executionLoop,
+                qualityLoop);
     }
 }

@@ -52,7 +52,8 @@ class OllamaAgentAdapterIT {
         QAgentProperties properties = new QAgentProperties(AgentMode.SINGLE,
                 new QAgentProperties.Ollama(url, "test-model", 5, 2, 1, 4096),
                 new QAgentProperties.Output("./qagent-output"),
-                new QAgentProperties.Execution(false, 0, 60, null, null), Map.of());
+                new QAgentProperties.Execution(false, 0, 60, null, null),
+                new QAgentProperties.Quality(false, false, 0, 600, "0.8.12", "1.17.0", "1.2.1"), Map.of());
         adapter = new OllamaAgentAdapter(properties, RestClient.builder());
     }
 

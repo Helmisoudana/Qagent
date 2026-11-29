@@ -66,6 +66,7 @@ class TestGenerationServiceTest {
     @Mock TestGenerationStrategy strategy;
     @Mock TestRunnerPort runner;
     @Mock TestExecutionLoop loop;
+    @Mock QualityLoop qualityLoop;
 
     private TestGenerationService service;
 
@@ -73,7 +74,8 @@ class TestGenerationServiceTest {
     void setUp() {
         when(strategy.mode()).thenReturn(AgentMode.SINGLE);
         lenient().when(output.resolveOutputDirectory(any())).thenReturn("out");
-        service = new TestGenerationService(git, reader, output, List.of(strategy), runner, loop);
+        lenient().when(qualityLoop.measureAndImprove(any(), any(), any())).thenAnswer(inv -> inv.getArgument(2));
+        service = new TestGenerationService(git, reader, output, List.of(strategy), runner, loop, qualityLoop);
     }
 
     private GenerationCommand command() {

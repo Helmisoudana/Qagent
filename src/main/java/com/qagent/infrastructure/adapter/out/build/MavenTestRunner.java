@@ -21,16 +21,12 @@ import org.w3c.dom.NodeList;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 
 /**
  * Execute les tests avec Maven dans une copie isolee du projet cible :
@@ -40,15 +36,16 @@ import java.util.stream.Stream;
 public class MavenTestRunner implements TestRunnerPort {
 
     private static final Logger log = LoggerFactory.getLogger(MavenTestRunner.class);
-    private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase().contains("win");
     private static final int MAX_FEEDBACK = 6000;
 
     private final QAgentProperties.Execution settings;
     private final JGitTreeExporter exporter;
+    private final MavenExecutor maven;
 
-    public MavenTestRunner(QAgentProperties properties, JGitTreeExporter exporter) {
+    public MavenTestRunner(QAgentProperties properties, JGitTreeExporter exporter, MavenExecutor maven) {
         this.settings = properties.execution();
         this.exporter = exporter;
+        this.maven = maven;
     }
 
     @Override
@@ -71,11 +68,11 @@ public class MavenTestRunner implements TestRunnerPort {
             throw new QAgentException("Only Maven projects are supported: no pom.xml at the root of the repository");
         }
         log.info("Workspace {} created at {}, compiling the project...", dir, commitId);
-        CommandResult build = maven(dir, "test-compile");
+        MavenExecutor.Result build = maven.run(dir, settings.timeoutSeconds(), "test-compile");
         if (build.timedOut() || build.exitCode() != 0) {
             release(workspace);
             throw new QAgentException("The target project does not compile at " + commitId
-                    + (build.timedOut() ? " (timeout)" : ":\n" + MavenOutputParser.truncate(errorLines(build.output()), 2000)));
+                    + (build.timedOut() ? " (timeout)" : ":\n" + MavenOutputParser.truncate(MavenExecutor.errorLines(build.output()), 2000)));
         }
         return workspace;
     }
@@ -86,11 +83,10 @@ public class MavenTestRunner implements TestRunnerPort {
         Path testFile = workspace.directory().resolve("src/test/java").resolve(test.relativePath());
         Path reports = workspace.directory().resolve("target/surefire-reports");
         try {
-            Files.createDirectories(testFile.getParent());
-            Files.writeString(testFile, test.content(), StandardCharsets.UTF_8);
-            deleteRecursively(reports);
+            MavenExecutor.writeTest(workspace.directory(), test);
+            MavenExecutor.deleteRecursively(reports);
 
-            CommandResult result = maven(workspace.directory(), "test",
+            MavenExecutor.Result result = maven.run(workspace.directory(), settings.timeoutSeconds(), "test",
                     "-Dtest=" + test.qualifiedTestClassName(),
                     "-Dsurefire.failIfNoSpecifiedTests=false",
                     "-DfailIfNoTests=false");
@@ -114,7 +110,7 @@ public class MavenTestRunner implements TestRunnerPort {
                                     + " and that test methods use org.junit.jupiter.api.Test.", duration);
                 }
                 return new TestRunResult(RunOutcome.ERROR, 0, List.of(),
-                        MavenOutputParser.truncate(errorLines(result.output()), MAX_FEEDBACK), duration);
+                        MavenOutputParser.truncate(MavenExecutor.errorLines(result.output()), MAX_FEEDBACK), duration);
             }
             return readReport(report, duration, test);
         } catch (IOException e) {
@@ -132,7 +128,7 @@ public class MavenTestRunner implements TestRunnerPort {
     @Override
     public void release(TestWorkspace workspace) {
         try {
-            deleteRecursively(workspace.directory());
+            MavenExecutor.deleteRecursively(workspace.directory());
         } catch (IOException e) {
             log.warn("Unable to delete workspace {}: {}", workspace.directory(), e.getMessage());
         }
@@ -186,64 +182,4 @@ public class MavenTestRunner implements TestRunnerPort {
         return null;
     }
 
-    private static String errorLines(String output) {
-        return String.join("\n", output.lines().filter(l -> l.startsWith("[ERROR]")).limit(40).toList());
-    }
-
-    private record CommandResult(int exitCode, String output, boolean timedOut) {
-    }
-
-    private CommandResult maven(Path dir, String... goals) {
-        List<String> command = new ArrayList<>(List.of(mavenExecutable(dir), "-B", "-q"));
-        command.addAll(List.of(goals));
-        log.debug("Running {} in {}", command, dir);
-        try {
-            Process process = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true).start();
-            StringBuilder output = new StringBuilder();
-            Thread reader = new Thread(() -> {
-                try (InputStream in = process.getInputStream()) {
-                    output.append(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-                } catch (IOException ignored) {
-                    // le processus a ete arrete
-                }
-            });
-            reader.start();
-            boolean finished = process.waitFor(settings.timeoutSeconds(), TimeUnit.SECONDS);
-            if (!finished) {
-                process.descendants().forEach(ProcessHandle::destroyForcibly);
-                process.destroyForcibly();
-            }
-            reader.join(5000);
-            return new CommandResult(finished ? process.exitValue() : -1, output.toString(), !finished);
-        } catch (IOException e) {
-            throw new QAgentException("Unable to run Maven (" + command.get(0) + "): " + e.getMessage()
-                    + ". Set qagent.execution.maven-command or add Maven to the PATH.", e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new QAgentException("Interrupted while running Maven", e);
-        }
-    }
-
-    private String mavenExecutable(Path dir) {
-        if (settings.mavenCommand() != null && !settings.mavenCommand().isBlank()) {
-            return settings.mavenCommand();
-        }
-        Path wrapper = dir.resolve(WINDOWS ? "mvnw.cmd" : "mvnw");
-        if (Files.isRegularFile(wrapper)) {
-            return wrapper.toAbsolutePath().toString();
-        }
-        return WINDOWS ? "mvn.cmd" : "mvn";
-    }
-
-    private static void deleteRecursively(Path dir) throws IOException {
-        if (!Files.exists(dir)) {
-            return;
-        }
-        try (Stream<Path> paths = Files.walk(dir)) {
-            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) {
-                p.toFile().setWritable(true);
-                Files.deleteIfExists(p);
-            }
-        }
-    }
 }

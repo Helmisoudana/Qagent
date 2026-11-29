@@ -31,6 +31,14 @@ qagent:
     # maven-command: C:/outils/maven/bin/mvn.cmd   (par defaut : mvnw du projet, sinon mvn du PATH)
     # workspace-directory: ./qagent-workspaces      (par defaut : dossier temporaire du systeme)
 
+  # Qualite des tests valides : couverture (JaCoCo) et analyse de mutation (PIT), lancees dans la copie
+  # isolee du projet ; puis tours d'amelioration sur les mutants survivants.
+  quality:
+    enabled: true
+    mutation-enabled: true
+    max-mutation-rounds: 1
+    timeout-seconds: 600
+
   # Reglages par role. Sans "model", le role utilise ollama.default-model.
   # On peut donner un modele different a un role, ex. reviewer: { model: qwen2.5-coder:14b }.
   # Le champ system-prompt est optionnel : il remplace le prompt systeme interne du role.
