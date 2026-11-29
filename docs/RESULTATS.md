@@ -144,3 +144,41 @@ Le test avait trouve le bug, mais le FIXER 3b ne l'a pas classe `BUG` : l'elagag
 Conclusion : supprimer automatiquement un test en echec est dangereux. Un test qui echoue et que l'IA
 ne sait pas expliquer doit etre **conserve pour revue**, pas supprime ; et le verdict BUG / TEST_ERROR
 merite une etape dediee, plus simple pour un petit modele (etape 5).
+
+## Essai 9 : agent JUGE (oracle) et to-review
+
+| Parametre | Valeur |
+|---|---|
+| Modele | `qwen2.5-coder:3b` (profil `dev`) |
+| Classes | les 3 calculateurs, SINGLE, unitaires |
+| Lancement | `qagent-output/banque-demo/20261129-224423` |
+| Duree | **4 min 01 s** |
+
+| Test | Statut | Agents | Detail |
+|---|---|---|---|
+| `CalculateurFraisTest` | PASSED | GENERALIST, FIXER | 3 reparations sans IA ; 5 methodes retirees (mock d'un enum), gardees dans `to-review/` |
+| `CalculateurInteretsTest` | FAILED | GENERALIST, FIXER | toutes les methodes "mockent" un `BigDecimal` : erreur Mockito, non corrigee |
+| `ValidateurIbanTest` | **SUSPECTED_BUG** | GENERALIST, **JUDGE** | 2 methodes signalees par le JUGE |
+
+Evaluation (`evaluer.py`) : 2/2 fichiers livres compilent, 15 methodes, 4 en echec sur la version buggee,
+**1 bug detecte sur 9 : B5** (IBAN norvegien de 15 caracteres refuse).
+
+**Premier bug trouve de bout en bout sans aide** : le test attend `NO93 8601 1117 947` valide (exemple de
+la Javadoc), le code le refuse ; le JUGE l'attribue au code, le test est conserve dans `suspected-bugs/`.
+
+Analyse des verdicts du JUGE (2 methodes, 4 cas en echec) :
+
+| Cas | Entree | Verdict du JUGE | Realite |
+|---|---|---|---|
+| `estValide_validIban...[2]` | `NO93 8601 1117 947` attendu valide | CODE | **vrai positif (B5)** |
+| `estValide_invalidIban...[2]` | `FR76 ... 7890 1890` attendu invalide | CODE | **faux positif** : par hasard cette cle est valide (modulo 97 = 1), c'est le test qui a tort |
+
+Constats :
+
+1. Le JUGE, avec la specification seule, permet de **garder un test qui revele un bug** au lieu de le
+   supprimer (essai 8 : B4 perdu ; essai 9 : B5 trouve).
+2. Le JUGE 3b fait aussi des **faux positifs**, avec des justifications parfois incoherentes : il faudra
+   mesurer precision et rappel du JUGE (etape 6) et comparer avec le 7b.
+3. Le 3b "mocke" encore des objets valeur (`@Mock CompteType`, `@Mock BigDecimal` + `when(x).thenReturn(...)`)
+   malgre la consigne : les erreurs Mockito sont bien reconnues comme venant du test (pas de JUGE),
+   mais le FIXER 3b ne sait pas les corriger.
