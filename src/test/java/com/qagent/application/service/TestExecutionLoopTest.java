@@ -4,6 +4,7 @@
 package com.qagent.application.service;
 
 import com.qagent.application.port.out.LlmAgentPort;
+import com.qagent.application.port.out.TestCodeEditorPort;
 import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.support.TestCodeSanitizer;
 import com.qagent.domain.exception.QAgentException;
@@ -26,6 +27,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,13 +48,14 @@ class TestExecutionLoopTest {
 
     @Mock LlmAgentPort llm;
     @Mock TestRunnerPort runner;
+    @Mock TestCodeEditorPort editor;
 
     private TestExecutionLoop loop;
     private GeneratedTest initial;
 
     @BeforeEach
     void setUp() {
-        loop = new TestExecutionLoop(llm, runner, 3);
+        loop = new TestExecutionLoop(llm, runner, editor, 3);
         // Comme en production : le code initial sort du nettoyeur (avec l'en-tete auteur).
         initial = GeneratedTest.of(SOURCE, TestType.UNIT, TestCodeSanitizer.clean("class FeesTest { v1 }"),
                 List.of(AgentRole.GENERALIST));
@@ -234,13 +238,60 @@ class TestExecutionLoopTest {
     }
 
     @Test
-    void should_keep_previous_code_and_rerun_when_failing_tests_get_no_new_code() {
-        when(runner.run(eq(WS), any())).thenReturn(failing("should_x"), passed());
+    void should_stop_calling_fixer_when_it_returns_no_new_code_for_failing_tests() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_x"));
         when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn("Sorry, I cannot help.");
 
         GeneratedTest result = loop.validate(WS, SOURCE, initial);
 
+        assertThat(result.status()).isEqualTo(TestStatus.FAILED);
+        assertThat(result.fixAttempts()).isEqualTo(1);
+        verify(runner, times(1)).run(eq(WS), any());
+    }
+
+    @Test
+    void should_remove_wrong_test_methods_and_deliver_the_rest_when_fixes_are_exhausted() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_x"), failing("should_x"), failing("should_x"),
+                failing("should_x"), passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(
+                fixer("", "class FeesTest { a }"), fixer("", "class FeesTest { b }"), fixer("", "class FeesTest { c }"));
+        when(editor.removeTestMethods(anyString(), eq(Set.of("should_x")))).thenReturn(Optional.of("class FeesTest { pruned }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
         assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.removedTests()).containsExactly("should_x");
+        assertThat(result.content()).contains("pruned");
+        assertThat(result.fixAttempts()).isEqualTo(3);
+    }
+
+    @Test
+    void should_never_remove_bug_revealing_tests_when_pruning() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_cap", "should_x"), failing("should_cap", "should_x"),
+                failing("should_cap"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(
+                fixer("VERDICT\n- should_cap: BUG - not capped\n- should_x: TEST_ERROR - wrong", "class FeesTest { v2 }"),
+                fixer("", "class FeesTest { v2 }"));
+        when(editor.removeTestMethods(anyString(), eq(Set.of("should_x")))).thenReturn(Optional.of("class FeesTest { pruned }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.SUSPECTED_BUG);
+        assertThat(result.suspectedBugs()).extracting(SuspectedBug::testMethod).containsExactly("should_cap");
+        assertThat(result.removedTests()).containsExactly("should_x");
+        verify(editor).removeTestMethods(anyString(), eq(Set.of("should_x")));
+    }
+
+    @Test
+    void should_keep_original_code_and_fail_when_pruned_test_still_fails() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_x"), failing("should_y"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn("no code");
+        when(editor.removeTestMethods(anyString(), eq(Set.of("should_x")))).thenReturn(Optional.of("class FeesTest { pruned }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.FAILED);
         assertThat(result.content()).contains("v1");
+        assertThat(result.removedTests()).isEmpty();
     }
 }

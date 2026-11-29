@@ -114,7 +114,7 @@ public class MavenTestRunner implements TestRunnerPort {
                 return new TestRunResult(RunOutcome.ERROR, 0, List.of(),
                         MavenOutputParser.truncate(errorLines(result.output()), MAX_FEEDBACK), duration);
             }
-            return readReport(report, duration);
+            return readReport(report, duration, test);
         } catch (IOException e) {
             return new TestRunResult(RunOutcome.ERROR, 0, List.of(), "I/O error: " + e.getMessage(),
                     System.currentTimeMillis() - start);
@@ -136,7 +136,7 @@ public class MavenTestRunner implements TestRunnerPort {
         }
     }
 
-    private TestRunResult readReport(Path report, long duration) {
+    private TestRunResult readReport(Path report, long duration, GeneratedTest test) {
         try (InputStream in = Files.newInputStream(report)) {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -160,7 +160,8 @@ public class MavenTestRunner implements TestRunnerPort {
                 feedback.append("- ").append(name).append(" : ")
                         .append(problem.getAttribute("type")).append(": ")
                         .append(problem.getAttribute("message")).append('\n')
-                        .append(firstLines(problem.getTextContent(), 6)).append('\n');
+                        .append(MavenOutputParser.relevantFrames(problem.getTextContent(),
+                                test.qualifiedTestClassName(), test.content())).append('\n');
             }
             RunOutcome outcome = failing.isEmpty() ? RunOutcome.PASSED : RunOutcome.TESTS_FAILED;
             return new TestRunResult(outcome, run, new ArrayList<>(failing),
@@ -178,11 +179,6 @@ public class MavenTestRunner implements TestRunnerPort {
             }
         }
         return null;
-    }
-
-    private static String firstLines(String text, int count) {
-        return text == null ? "" : String.join("\n", text.strip().lines().skip(1).limit(count)
-                .map(l -> "    " + l.strip()).toList());
     }
 
     private static String errorLines(String output) {

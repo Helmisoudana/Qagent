@@ -66,6 +66,25 @@ class MavenOutputParserTest {
     }
 
     @Test
+    void should_keep_test_lines_with_code_and_project_frames_but_drop_framework_frames() {
+        String stack = """
+                org.opentest4j.AssertionFailedError: expected: <0.10> but was: <1.00>
+                	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+                	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1145)
+                	at com.demo.banque.service.CalculateurFrais.fraisRetrait(CalculateurFrais.java:36)
+                	at com.demo.banque.service.CalculateurFraisTest.should_x(CalculateurFraisTest.java:4)
+                	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+                	at com.demo.banque.service.CalculateurFraisTest.should_x(CalculateurFraisTest.java:4)
+                """;
+
+        String frames = MavenOutputParser.relevantFrames(stack, "com.demo.banque.service.CalculateurFraisTest", CODE);
+
+        assertThat(frames).isEqualTo(
+                "    at com.demo.banque.service.CalculateurFrais.fraisRetrait(CalculateurFrais.java:36)\n"
+                        + "    at CalculateurFraisTest line 4: CompteType type = CompteType.COURANT;");
+    }
+
+    @Test
     void should_truncate_long_text() {
         assertThat(MavenOutputParser.truncate("abcdef", 3)).isEqualTo("abc\n... (truncated)");
         assertThat(MavenOutputParser.truncate("abc", 3)).isEqualTo("abc");

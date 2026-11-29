@@ -73,6 +73,46 @@ final class MavenOutputParser {
         return String.join("\n", errors.values().stream().limit(MAX_LINES / 2).toList());
     }
 
+    private static final Pattern FRAME = Pattern.compile("at\\s+([\\w.$]+)\\.([\\w$<>]+)\\(([\\w$]+\\.java):(\\d+)\\)");
+    private static final List<String> FRAMEWORK = List.of("org.junit.", "org.opentest4j.", "org.assertj.",
+            "org.mockito.", "org.springframework.", "org.apache.maven.", "java.", "javax.", "jdk.", "sun.");
+    private static final int MAX_FRAMES = 4;
+
+    /**
+     * Lignes utiles d'une pile d'appels : les lignes du test avec leur code, et les appels dans le code du projet.
+     * Les lignes internes de JUnit, AssertJ, Mockito, Spring et du JDK sont retirees.
+     * <pre>
+     *     at FeesTest line 89: assertEquals(expectedFrais, result);
+     *     at com.demo.Fees.fee(Fees.java:12)
+     * </pre>
+     */
+    static String relevantFrames(String stackTrace, String testClass, String testContent) {
+        if (stackTrace == null) {
+            return "";
+        }
+        String[] code = testContent == null ? new String[0] : testContent.split("\\R", -1);
+        String simpleName = testClass.substring(testClass.lastIndexOf('.') + 1);
+        List<String> frames = new ArrayList<>();
+        Matcher m = FRAME.matcher(stackTrace);
+        while (m.find() && frames.size() < MAX_FRAMES) {
+            String owner = m.group(1);
+            int line = Integer.parseInt(m.group(4));
+            String frame;
+            if (owner.equals(testClass) || owner.startsWith(testClass + "$")) {
+                String codeLine = line >= 1 && line <= code.length ? code[line - 1].trim() : "";
+                frame = "    at " + simpleName + " line " + line + ": " + codeLine;
+            } else if (FRAMEWORK.stream().noneMatch(owner::startsWith)) {
+                frame = "    at " + owner + "." + m.group(2) + "(" + m.group(3) + ":" + line + ")";
+            } else {
+                continue;
+            }
+            if (!frames.contains(frame)) {
+                frames.add(frame);
+            }
+        }
+        return String.join("\n", frames);
+    }
+
     /** Nom de methode sans parametres ni indice : "should_x(BigDecimal)[2]" -> "should_x". */
     static String methodName(String testCaseName) {
         int cut = testCaseName.length();

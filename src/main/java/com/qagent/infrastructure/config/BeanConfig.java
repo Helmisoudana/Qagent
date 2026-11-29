@@ -7,6 +7,7 @@ import com.qagent.application.port.in.GenerateTestsUseCase;
 import com.qagent.application.port.out.GitHistoryPort;
 import com.qagent.application.port.out.LlmAgentPort;
 import com.qagent.application.port.out.SourceCodeReaderPort;
+import com.qagent.application.port.out.TestCodeEditorPort;
 import com.qagent.application.port.out.TestOutputPort;
 import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.service.TestExecutionLoop;
@@ -36,8 +37,9 @@ public class BeanConfig {
     }
 
     @Bean
-    public TestExecutionLoop testExecutionLoop(LlmAgentPort llm, TestRunnerPort runner, QAgentProperties properties) {
-        return new TestExecutionLoop(llm, runner, properties.execution().maxFixAttempts());
+    public TestExecutionLoop testExecutionLoop(LlmAgentPort llm, TestRunnerPort runner, TestCodeEditorPort editor,
+                                               QAgentProperties properties) {
+        return new TestExecutionLoop(llm, runner, editor, properties.execution().maxFixAttempts());
     }
 
     @Bean

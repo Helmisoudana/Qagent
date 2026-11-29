@@ -9,6 +9,7 @@ import java.util.List;
  * @param fixAttempts   nombre de corrections demandees au FIXER
  * @param suspectedBugs methodes de test qui revelent un bug probable du code
  * @param lastError     derniere sortie d'erreur (compilation ou echec), vide si le test passe
+ * @param removedTests  methodes de test fausses retirees automatiquement pour garder le reste de la classe
  */
 public record GeneratedTest(
         String sourcePath,
@@ -21,12 +22,14 @@ public record GeneratedTest(
         TestStatus status,
         int fixAttempts,
         List<SuspectedBug> suspectedBugs,
-        String lastError) {
+        String lastError,
+        List<String> removedTests) {
 
     public GeneratedTest {
         agents = List.copyOf(agents);
         suspectedBugs = suspectedBugs == null ? List.of() : List.copyOf(suspectedBugs);
         lastError = lastError == null ? "" : lastError;
+        removedTests = removedTests == null ? List.of() : List.copyOf(removedTests);
     }
 
     public static GeneratedTest of(SourceUnit source, TestType type, String content, List<AgentRole> agents) {
@@ -41,18 +44,24 @@ public record GeneratedTest(
                 TestStatus.NOT_RUN,
                 0,
                 List.of(),
-                "");
+                "",
+                List.of());
     }
 
     public GeneratedTest withContent(String newContent) {
         return new GeneratedTest(sourcePath, sourceClass, packageName, type, testClassName, newContent, agents,
-                status, fixAttempts, suspectedBugs, lastError);
+                status, fixAttempts, suspectedBugs, lastError, removedTests);
     }
 
     public GeneratedTest withExecution(TestStatus newStatus, int attempts, List<SuspectedBug> bugs, String error,
                                        List<AgentRole> newAgents) {
+        return withExecution(newStatus, attempts, bugs, error, newAgents, List.of());
+    }
+
+    public GeneratedTest withExecution(TestStatus newStatus, int attempts, List<SuspectedBug> bugs, String error,
+                                       List<AgentRole> newAgents, List<String> removed) {
         return new GeneratedTest(sourcePath, sourceClass, packageName, type, testClassName, content, newAgents,
-                newStatus, attempts, bugs, error);
+                newStatus, attempts, bugs, error, removed);
     }
 
     /** Nom complet de la classe de test, ex. com.demo.FooTest. */
