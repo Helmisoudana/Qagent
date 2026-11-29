@@ -22,6 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -114,7 +115,7 @@ class JGitAdaptersIT {
     }
 
     private GenerationCommand command(Path path, String ref) {
-        return new GenerationCommand(path, ref, 50, null, AgentMode.SINGLE, Set.of(TestType.UNIT));
+        return new GenerationCommand(path, ref, 50, null, AgentMode.SINGLE, Set.of(TestType.UNIT), List.of());
     }
 
     private static String service(String body) {

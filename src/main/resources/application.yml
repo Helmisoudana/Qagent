@@ -16,31 +16,29 @@ qagent:
     timeout-seconds: 600
     max-retries: 2
     retry-backoff-millis: 2000
+    # Longueur maximale d'une reponse en tokens (un role peut la changer avec max-tokens)
+    max-tokens: 4096
 
   output:
     directory: ./qagent-output
 
-  # Un modele Ollama par role. Tout role absent utilise ollama.default-model.
+  # Reglages par role. Sans "model", le role utilise ollama.default-model.
+  # On peut donner un modele different a un role, ex. reviewer: { model: qwen2.5-coder:14b }.
   # Le champ system-prompt est optionnel : il remplace le prompt systeme interne du role.
   agents:
     analyzer:
-      model: qwen2.5-coder:7b
       temperature: 0.1
       num-ctx: 8192
     unit-test-writer:
-      model: qwen2.5-coder:7b
       temperature: 0.2
       num-ctx: 8192
     integration-test-writer:
-      model: qwen2.5-coder:7b
       temperature: 0.2
       num-ctx: 8192
     reviewer:
-      model: qwen2.5-coder:7b
       temperature: 0.0
       num-ctx: 8192
     generalist:
-      model: qwen2.5-coder:7b
       temperature: 0.2
       num-ctx: 8192
 

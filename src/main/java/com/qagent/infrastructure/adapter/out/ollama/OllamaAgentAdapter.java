@@ -57,7 +57,7 @@ public class OllamaAgentAdapter implements LlmAgentPort {
                 agent.model(),
                 List.of(new Message("system", system), new Message("user", userPrompt)),
                 false,
-                Map.of("temperature", agent.temperature(), "num_ctx", agent.numCtx()));
+                Map.of("temperature", agent.temperature(), "num_ctx", agent.numCtx(), "num_predict", agent.maxTokens()));
 
         int maxRetries = Math.max(0, properties.ollama().maxRetries());
         String lastError = "";

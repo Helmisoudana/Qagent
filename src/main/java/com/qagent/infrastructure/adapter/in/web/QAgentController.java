@@ -51,7 +51,8 @@ public class QAgentController {
                 request.maxCommits() == null ? 50 : request.maxCommits(),
                 request.since(),
                 mode,
-                types);
+                types,
+                request.include());
 
         return GenerateResponse.from(generateTests.generate(command));
     }

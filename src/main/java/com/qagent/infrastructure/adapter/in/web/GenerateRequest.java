@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 
 import java.time.Instant;
+import java.util.List;
 
 public record GenerateRequest(
         @NotBlank String repositoryPath,
@@ -17,5 +18,6 @@ public record GenerateRequest(
         Instant since,
         AgentMode mode,
         Boolean generateUnit,
-        Boolean generateIntegration) {
+        Boolean generateIntegration,
+        List<String> include) {
 }

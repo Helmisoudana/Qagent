@@ -20,6 +20,12 @@ Projet Spring Boot 3 / Java 17 en **architecture hexagonale** qui :
 mvn spring-boot:run
 ```
 
+Profil de developpement (petit modele 3b, essais de quelques minutes) :
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
 Tests de QAgent : `mvn test` (unitaires) ou `mvn verify` (unitaires + integration `*IT`).
 
 Swagger UI : http://localhost:8080/swagger-ui.html
@@ -47,6 +53,7 @@ curl -X POST http://localhost:8080/api/v1/qagent/generate \
 | `since` | - | Date ISO-8601, ex. `2026-01-01T00:00:00Z` |
 | `mode` | `qagent.default-mode` | `SINGLE` (1 agent) ou `MULTI` (pipeline) |
 | `generateUnit` / `generateIntegration` | `true` | Types de tests a produire |
+| `include` | tous | Motifs glob des fichiers a traiter, ex. `["Calculateur*.java", "**/service/**"]` |
 
 ## Modes agents
 

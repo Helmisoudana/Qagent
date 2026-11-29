@@ -70,7 +70,7 @@ class TestGenerationServiceTest {
     }
 
     private GenerationCommand command() {
-        return new GenerationCommand(repo, "HEAD", 50, null, AgentMode.SINGLE, Set.of(TestType.UNIT));
+        return new GenerationCommand(repo, "HEAD", 50, null, AgentMode.SINGLE, Set.of(TestType.UNIT), List.of());
     }
 
     private static CommitInfo commit(String id, ChangedFile... files) {
@@ -144,9 +144,25 @@ class TestGenerationServiceTest {
     }
 
     @Test
+    void should_process_only_files_matching_include_patterns() {
+        when(git.readHistory(any())).thenReturn(new GitHistory(repo, COMMIT, List.of(
+                commit("c1", new ChangedFile(A, ChangeType.ADDED), new ChangedFile(B, ChangeType.ADDED)))));
+        SourceUnit b = unit(B, "B", true);
+        when(reader.read(repo, COMMIT, B)).thenReturn(Optional.of(b));
+        when(strategy.generate(eq(b), any(), anyString())).thenReturn(List.of());
+        GenerationCommand onlyB = new GenerationCommand(repo, "HEAD", 50, null, AgentMode.SINGLE,
+                Set.of(TestType.UNIT), List.of("B.java"));
+
+        GenerationReport report = service.generate(onlyB);
+
+        verify(reader, never()).read(repo, COMMIT, A);
+        assertThat(report.sourcesAnalyzed()).isEqualTo(1);
+    }
+
+    @Test
     void should_reject_missing_repository_directory() {
         GenerationCommand missing = new GenerationCommand(repo.resolve("nope"), "HEAD", 50, null,
-                AgentMode.SINGLE, Set.of(TestType.UNIT));
+                AgentMode.SINGLE, Set.of(TestType.UNIT), List.of());
 
         assertThatThrownBy(() -> service.generate(missing)).isInstanceOf(IllegalArgumentException.class);
     }

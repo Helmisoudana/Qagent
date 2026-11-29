@@ -1,0 +1,18 @@
+# Auteur : helmi soudana / QAgent
+# Profil de developpement : petit modele qui tient entierement sur une carte graphique de 4 Go,
+# pour des essais de quelques minutes. Activer avec --spring.profiles.active=dev
+# Le modele 7b (application.yml) reste celui de l'evaluation finale.
+qagent:
+  default-mode: SINGLE
+  ollama:
+    # qwen2.5-coder:3b est preferable (specialise code) : ollama pull qwen2.5-coder:3b
+    default-model: qwen2.5:3b
+    timeout-seconds: 180
+    max-retries: 1
+    retry-backoff-millis: 500
+    # ~40 s maximum par reponse a 50 tokens/s
+    max-tokens: 2048
+
+logging:
+  level:
+    com.qagent: DEBUG

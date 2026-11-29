@@ -22,7 +22,9 @@ public record QAgentProperties(
             @DefaultValue("qwen2.5-coder:7b") String defaultModel,
             @DefaultValue("600") int timeoutSeconds,
             @DefaultValue("2") int maxRetries,
-            @DefaultValue("2000") long retryBackoffMillis) {
+            @DefaultValue("2000") long retryBackoffMillis,
+            // Longueur maximale d'une reponse (num_predict) : evite qu'un modele qui boucle tourne jusqu'au timeout.
+            @DefaultValue("4096") int maxTokens) {
     }
 
     public record Output(@DefaultValue("./qagent-output") String directory) {
@@ -32,6 +34,7 @@ public record QAgentProperties(
             String model,
             @DefaultValue("0.2") double temperature,
             @DefaultValue("8192") int numCtx,
+            Integer maxTokens,
             String systemPrompt) {
     }
 
@@ -39,10 +42,11 @@ public record QAgentProperties(
     public Agent agentFor(AgentRole role) {
         Agent configured = agents == null ? null : agents.get(role);
         if (configured == null) {
-            return new Agent(ollama.defaultModel(), 0.2, 8192, null);
+            return new Agent(ollama.defaultModel(), 0.2, 8192, ollama.maxTokens(), null);
         }
         String model = configured.model() == null || configured.model().isBlank()
                 ? ollama.defaultModel() : configured.model();
-        return new Agent(model, configured.temperature(), configured.numCtx(), configured.systemPrompt());
+        int maxTokens = configured.maxTokens() == null ? ollama.maxTokens() : configured.maxTokens();
+        return new Agent(model, configured.temperature(), configured.numCtx(), maxTokens, configured.systemPrompt());
     }
 }

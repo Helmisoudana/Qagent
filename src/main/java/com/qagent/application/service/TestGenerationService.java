@@ -77,7 +77,7 @@ public class TestGenerationService implements GenerateTestsUseCase {
         OutputContext context = new OutputContext(projectName, RUN_ID.format(now));
 
         List<CommitInfo> commits = history.commits();
-        Map<String, List<CommitInfo>> touched = collectTouchedSources(commits);
+        Map<String, List<CommitInfo>> touched = collectTouchedSources(commits, command.includePatterns());
         log.info("{} commits analysed at {}, {} source files to process",
                 commits.size(), history.commitId(), touched.size());
 
@@ -115,14 +115,16 @@ public class TestGenerationService implements GenerateTestsUseCase {
     }
 
     /** Fichiers Java de production encore presents a la fin de l'historique analyse, avec leurs commits. */
-    private Map<String, List<CommitInfo>> collectTouchedSources(List<CommitInfo> commitsNewestFirst) {
+    private Map<String, List<CommitInfo>> collectTouchedSources(List<CommitInfo> commitsNewestFirst,
+                                                                List<String> includePatterns) {
         Map<String, List<CommitInfo>> touched = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
         Set<String> deleted = new HashSet<>();
 
         for (CommitInfo commit : commitsNewestFirst) {
             for (ChangedFile file : commit.files()) {
-                if (!SourceFileFilter.isCandidate(file.path()) || SourceClassifier.isIgnoredFile(file.path())) {
+                if (!SourceFileFilter.isCandidate(file.path()) || SourceClassifier.isIgnoredFile(file.path())
+                        || !SourceFileFilter.matchesAny(file.path(), includePatterns)) {
                     continue;
                 }
                 if (seen.add(file.path()) && file.changeType() == ChangeType.DELETED) {

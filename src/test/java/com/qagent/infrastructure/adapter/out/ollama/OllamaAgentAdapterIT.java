@@ -30,6 +30,7 @@ class OllamaAgentAdapterIT {
     private final Deque<int[]> statuses = new ArrayDeque<>();
     private final Deque<String> bodies = new ArrayDeque<>();
     private final AtomicInteger calls = new AtomicInteger();
+    private volatile String lastRequest = "";
     private OllamaAgentAdapter adapter;
 
     @BeforeEach
@@ -37,6 +38,7 @@ class OllamaAgentAdapterIT {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/chat", exchange -> {
             calls.incrementAndGet();
+            lastRequest = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             int status = statuses.isEmpty() ? 500 : statuses.poll()[0];
             byte[] body = (bodies.isEmpty() ? "{}" : bodies.poll()).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -48,7 +50,7 @@ class OllamaAgentAdapterIT {
 
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         QAgentProperties properties = new QAgentProperties(AgentMode.SINGLE,
-                new QAgentProperties.Ollama(url, "test-model", 5, 2, 1),
+                new QAgentProperties.Ollama(url, "test-model", 5, 2, 1, 4096),
                 new QAgentProperties.Output("./qagent-output"), Map.of());
         adapter = new OllamaAgentAdapter(properties, RestClient.builder());
     }
@@ -73,6 +75,19 @@ class OllamaAgentAdapterIT {
 
         assertThat(adapter.chat(AgentRole.GENERALIST, "sys", "user")).isEqualTo("hello");
         assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void should_send_model_and_generation_limits_to_ollama() {
+        respond(200, message("ok"));
+
+        adapter.chat(AgentRole.GENERALIST, "sys", "user");
+
+        assertThat(lastRequest)
+                .contains("\"model\":\"test-model\"")
+                .contains("\"stream\":false")
+                .contains("\"num_predict\":4096")
+                .contains("\"num_ctx\":8192");
     }
 
     @Test
