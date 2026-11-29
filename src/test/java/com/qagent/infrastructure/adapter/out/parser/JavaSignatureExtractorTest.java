@@ -90,6 +90,31 @@ class JavaSignatureExtractorTest {
     }
 
     @Test
+    void should_build_a_specification_with_full_javadoc_and_without_implementation() {
+        String code = """
+                package d;
+                /**
+                 * Calcule les interets.
+                 * Exemple : 1000 EUR a 3 % pendant 73 jours = 6.00 EUR.
+                 */
+                public class Interets {
+                    /** Retourne 0 si le solde est negatif. */
+                    public BigDecimal interets(BigDecimal solde, int jours) { return solde.multiply(BigDecimal.valueOf(jours / 365)); }
+                    private void hidden() { }
+                }
+                """;
+
+        String spec = extractor.specification("d.Interets", code).orElseThrow();
+
+        assertThat(spec)
+                .contains(" * Exemple : 1000 EUR a 3 % pendant 73 jours = 6.00 EUR.")
+                .contains("    /**\n     * Retourne 0 si le solde est negatif.\n     */\n")
+                .contains("public BigDecimal interets(BigDecimal solde, int jours);")
+                .doesNotContain("jours / 365")
+                .doesNotContain("hidden");
+    }
+
+    @Test
     void should_return_empty_for_unparsable_code() {
         assertThat(extractor.signature("x.Broken", "class Broken {")).isEmpty();
         assertThat(extractor.imports("class Broken {")).isEmpty();

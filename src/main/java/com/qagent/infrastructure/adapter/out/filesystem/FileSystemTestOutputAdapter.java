@@ -31,6 +31,8 @@ import java.util.Map;
  *   integration/src/test/java/{package}/XxxIT.java
  *   suspected-bugs/{unit|integration}/src/test/java/...    tests qui revelent un bug probable du code
  *   rejected/{unit|integration}/src/test/java/...          tests non corriges (+ fichier .error.txt)
+ *   to-review/{unit|integration}/src/test/java/...         version complete quand des methodes en echec ont ete
+ *                                                          retirees de la version livree (+ fichier .error.txt)
  *   report/qagent-report.json
  *   report/qagent-report.md
  * </pre>
@@ -57,7 +59,14 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
         try {
             Files.createDirectories(target.getParent());
             Files.writeString(target, test.content(), StandardCharsets.UTF_8);
-            if (!test.lastError().isBlank()) {
+            if (!test.reviewContent().isBlank()) {
+                // Version complete (methodes retirees comprises) et erreurs des methodes retirees : rien n'est perdu.
+                Path review = runDirectory(context).resolve(test.reviewFile());
+                Files.createDirectories(review.getParent());
+                Files.writeString(review, test.reviewContent(), StandardCharsets.UTF_8);
+                Files.writeString(review.resolveSibling(review.getFileName() + ".error.txt"),
+                        test.lastError(), StandardCharsets.UTF_8);
+            } else if (!test.lastError().isBlank()) {
                 Files.writeString(target.resolveSibling(target.getFileName() + ".error.txt"),
                         test.lastError(), StandardCharsets.UTF_8);
             }
@@ -85,6 +94,7 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
                 m.put("suspectedBugs", t.suspectedBugs());
                 m.put("autoRepairs", t.autoRepairs());
                 m.put("removedTests", t.removedTests());
+                m.put("reviewFile", t.reviewContent().isBlank() ? null : t.reviewFile());
                 return m;
             }).toList();
 

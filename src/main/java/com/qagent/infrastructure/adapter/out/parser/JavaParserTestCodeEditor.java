@@ -43,6 +43,17 @@ public class JavaParserTestCodeEditor implements TestCodeEditorPort {
         return Optional.of(LexicalPreservingPrinter.print(cu));
     }
 
+    @Override
+    public Optional<String> methodSource(String testCode, String methodName) {
+        ParseResult<CompilationUnit> result = new JavaParser(new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_17)).parse(testCode);
+        if (!result.isSuccessful() || result.getResult().isEmpty()) {
+            return Optional.empty();
+        }
+        return result.getResult().get().findFirst(MethodDeclaration.class,
+                m -> m.getNameAsString().equals(methodName)).map(MethodDeclaration::toString);
+    }
+
     private static boolean isTest(MethodDeclaration method) {
         return method.getAnnotations().stream().anyMatch(a -> TEST_ANNOTATIONS.contains(a.getName().getIdentifier()));
     }

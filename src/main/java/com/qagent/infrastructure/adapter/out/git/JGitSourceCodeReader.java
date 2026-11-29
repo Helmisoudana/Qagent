@@ -70,8 +70,10 @@ public class JGitSourceCodeReader implements SourceCodeReaderPort {
             }
             JavaTypeInfo type = analyzer.analyze(path, content.get());
             String dependencies = dependencies(repo, commit, type, content.get());
+            String qualified = type.packageName().isEmpty() ? type.className() : type.packageName() + "." + type.className();
+            String specification = signatures.specification(qualified, content.get()).orElse("");
             return Optional.of(new SourceUnit(path, type.packageName(), type.className(), content.get(),
-                    SourceClassifier.classify(type), SourceClassifier.isTestable(type), dependencies));
+                    SourceClassifier.classify(type), SourceClassifier.isTestable(type), dependencies, specification));
         } catch (IOException e) {
             throw new QAgentException("Unable to read " + path + " at " + commitId + ": " + e.getMessage(), e);
         }

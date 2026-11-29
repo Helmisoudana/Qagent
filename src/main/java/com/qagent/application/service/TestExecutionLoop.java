@@ -9,12 +9,14 @@ import com.qagent.application.port.out.TestRepairPort;
 import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.prompt.PromptCatalog;
 import com.qagent.application.support.FixerVerdicts;
+import com.qagent.application.support.JudgeVerdict;
 import com.qagent.application.support.TestCodeSanitizer;
 import com.qagent.domain.model.AgentRole;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.RunOutcome;
 import com.qagent.domain.model.SourceUnit;
 import com.qagent.domain.model.SuspectedBug;
+import com.qagent.domain.model.TestFailure;
 import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.TestStatus;
 import com.qagent.domain.model.TestWorkspace;
@@ -28,26 +30,34 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Boucle executer -> corriger d'un test genere.
+ * Boucle executer -> juger -> corriger d'un test genere.
  *
  * <ol>
- *   <li>Le test est compile et execute dans la copie isolee du projet.</li>
- *   <li>S'il passe : PASSED.</li>
+ *   <li>Le test est compile et execute dans la copie isolee du projet. S'il passe : PASSED.</li>
  *   <li>Erreur de compilation : d'abord des reparations sans IA (imports, constantes), sans compter de tentative.</li>
- *   <li>Sinon le FIXER recoit les erreurs reelles et renvoie un test corrige, plus un verdict par test en echec :
- *       BUG (le code viole sa specification) ou TEST_ERROR (le test est faux).</li>
- *   <li>Si tous les tests encore en echec sont des BUG : SUSPECTED_BUG (l'assertion est conservee).</li>
- *   <li>Apres maxFixAttempts corrections, ou si le FIXER ne change plus rien : les methodes encore fausses
- *       (hors BUG) sont retirees automatiquement et le reste est re-execute pour ne pas perdre les bons tests.
- *       Si cela ne suffit pas : COMPILE_ERROR ou FAILED.</li>
+ *   <li>Tests en echec : le JUGE recoit, pour chaque methode, la specification seule (Javadoc, sans le code)
+ *       et l'echec observe, et dit qui a tort : le CODE (bug) ou le TEST. Si tous les echecs sont des bugs :
+ *       SUSPECTED_BUG, les assertions sont conservees.</li>
+ *   <li>Sinon le FIXER recoit les erreurs reelles et les verdicts du JUGE, et renvoie un test corrige.</li>
+ *   <li>Apres maxFixAttempts corrections, ou si le FIXER ne change plus rien : les methodes encore en echec
+ *       (hors bugs) sont retirees de la version livree, qui est re-executee ; la version complete est gardee
+ *       pour revue. Si cela ne suffit pas : COMPILE_ERROR ou FAILED.</li>
  * </ol>
  */
 public class TestExecutionLoop {
 
     private static final Logger log = LoggerFactory.getLogger(TestExecutionLoop.class);
     private static final int MAX_REPAIR_PASSES = 3;
+    private static final int MAX_JUDGED_PER_RUN = 6;
+    /** Erreurs qui viennent forcement du test (mauvais usage de JUnit ou Mockito) : inutile de demander au JUGE. */
+    private static final List<String> TEST_SIDE_ERRORS = List.of(
+            "org.junit.jupiter.api.extension.ParameterResolutionException",
+            "org.junit.jupiter.params.converter.ArgumentConversionException",
+            "org.junit.platform.commons.PreconditionViolationException",
+            "org.mockito.exceptions.");
 
     private final LlmAgentPort llm;
     private final TestRunnerPort runner;
@@ -65,89 +75,147 @@ public class TestExecutionLoop {
     }
 
     public GeneratedTest validate(TestWorkspace workspace, SourceUnit source, GeneratedTest initial) {
-        GeneratedTest test = initial;
-        List<AgentRole> agents = new ArrayList<>(initial.agents());
-        Map<String, SuspectedBug> bugs = new LinkedHashMap<>();
-        int fixes = 0;
-        int repairPasses = 0;
-
+        Session session = new Session(workspace, source, initial);
         while (true) {
-            TestRunResult result = run(workspace, test, fixes + 1);
+            TestRunResult result = run(workspace, session.test, session.fixes + 1);
 
             if (result.outcome() == RunOutcome.PASSED) {
-                return test.withExecution(TestStatus.PASSED, fixes, List.of(), "", agents);
+                return session.test.withExecution(TestStatus.PASSED, session.fixes, List.of(), "", session.agents);
             }
             if (result.outcome() == RunOutcome.ERROR) {
-                return test.withExecution(TestStatus.NOT_RUN, fixes, List.of(), result.feedback(), agents);
+                return session.test.withExecution(TestStatus.NOT_RUN, session.fixes, List.of(), result.feedback(),
+                        session.agents);
             }
-            if (result.outcome() == RunOutcome.COMPILE_ERROR && repairPasses < MAX_REPAIR_PASSES) {
-                Optional<GeneratedTest> repaired = autoRepair(test, result, source);
+            if (result.outcome() == RunOutcome.COMPILE_ERROR && session.repairPasses < MAX_REPAIR_PASSES) {
+                Optional<GeneratedTest> repaired = autoRepair(session.test, result, source);
                 if (repaired.isPresent()) {
-                    repairPasses++;
-                    test = repaired.get();
+                    session.repairPasses++;
+                    session.test = repaired.get();
                     continue;
                 }
             }
-            if (allFailuresAreBugs(result, bugs)) {
-                return test.withExecution(TestStatus.SUSPECTED_BUG, fixes, bugsAmong(bugs, result), result.feedback(), agents);
+            if (result.outcome() == RunOutcome.TESTS_FAILED) {
+                judge(session, result);
             }
-            if (fixes >= maxFixAttempts) {
-                return finish(workspace, test, result, fixes, bugs, agents);
+            if (session.allFailuresAreBugs(result)) {
+                return session.test.withExecution(TestStatus.SUSPECTED_BUG, session.fixes, session.bugsAmong(result),
+                        result.feedback(), session.agents);
+            }
+            if (session.fixes >= maxFixAttempts) {
+                return finish(session, result);
             }
 
             String response;
             try {
                 response = llm.chat(AgentRole.FIXER, PromptCatalog.systemPrompt(AgentRole.FIXER),
-                        PromptCatalog.fixPrompt(source, test, result, fixes + 1, maxFixAttempts));
+                        PromptCatalog.fixPrompt(source, session.test, result, session.fixes + 1, maxFixAttempts,
+                                session.judgedAmong(result)));
             } catch (RuntimeException e) {
-                log.warn("FIXER unavailable for {}: {}", test.testClassName(), e.getMessage());
-                return finish(workspace, test, result, fixes, bugs, agents);
+                log.warn("FIXER unavailable for {}: {}", session.test.testClassName(), e.getMessage());
+                return finish(session, result);
             }
-            fixes++;
-            if (!agents.contains(AgentRole.FIXER)) {
-                agents.add(AgentRole.FIXER);
-            }
+            session.fixes++;
+            session.use(AgentRole.FIXER);
             if (result.outcome() == RunOutcome.TESTS_FAILED) {
-                applyVerdicts(response, result, bugs);
+                applyFixerVerdicts(session, response, result);
             }
 
             String fixed = TestCodeSanitizer.clean(response);
-            boolean unchanged = !fixed.contains("class ") || fixed.strip().equals(test.content().strip());
+            boolean unchanged = !fixed.contains("class ") || fixed.strip().equals(session.test.content().strip());
             if (!unchanged) {
-                test = test.withContent(fixed);
-            } else if (!allFailuresAreBugs(result, bugs)) {
+                session.test = session.test.withContent(fixed);
+            } else if (!session.allFailuresAreBugs(result)) {
                 // Le FIXER ne change plus rien : relancer le meme code redonnerait le meme resultat.
-                log.info("{}: FIXER made no change", test.testClassName());
-                return finish(workspace, test, result, fixes, bugs, agents);
+                log.info("{}: FIXER made no change", session.test.testClassName());
+                return finish(session, result);
             }
         }
     }
 
-    /** Derniere chance sans IA : retirer les methodes encore fausses (jamais celles classees BUG). */
-    private GeneratedTest finish(TestWorkspace workspace, GeneratedTest test, TestRunResult result, int fixes,
-                                 Map<String, SuspectedBug> bugs, List<AgentRole> agents) {
-        if (result.outcome() == RunOutcome.COMPILE_ERROR) {
-            return test.withExecution(TestStatus.COMPILE_ERROR, fixes, List.of(), result.feedback(), agents);
+    /** Demande au JUGE un verdict pour chaque methode en echec pas encore jugee. */
+    private void judge(Session session, TestRunResult result) {
+        int asked = 0;
+        for (String method : result.failingTests()) {
+            if (session.judged.containsKey(method) || asked >= MAX_JUDGED_PER_RUN) {
+                continue;
+            }
+            List<TestFailure> failures = result.failuresOf(method);
+            if (!failures.isEmpty() && failures.stream().allMatch(TestExecutionLoop::isTestSideError)) {
+                session.judged.put(method, false);
+                continue;
+            }
+            asked++;
+            String code = editor.methodSource(session.test.content(), method).orElse("");
+            try {
+                String answer = llm.chat(AgentRole.JUDGE, PromptCatalog.systemPrompt(AgentRole.JUDGE),
+                        PromptCatalog.judgePrompt(session.source, method, code, failures));
+                session.use(AgentRole.JUDGE);
+                JudgeVerdict.parse(answer).ifPresent(verdict -> {
+                    log.info("{}.{}: JUDGE says {} ({})", session.test.testClassName(), method,
+                            verdict.codeIsWrong() ? "CODE is wrong" : "TEST is wrong", verdict.reason());
+                    session.judged.put(method, verdict.codeIsWrong());
+                    if (verdict.codeIsWrong()) {
+                        session.bugs.put(method, new SuspectedBug(method, verdict.reason()));
+                    }
+                });
+            } catch (RuntimeException e) {
+                log.warn("JUDGE unavailable for {}.{}: {}", session.test.testClassName(), method, e.getMessage());
+            }
         }
-        Set<String> wrong = new LinkedHashSet<>(result.failingTests());
-        wrong.removeAll(bugs.keySet());
-        Optional<String> pruned = wrong.isEmpty() ? Optional.empty() : editor.removeTestMethods(test.content(), wrong);
+    }
+
+    /** Verdicts du FIXER, utilises seulement pour les methodes que le JUGE n'a pas tranchees. */
+    private static void applyFixerVerdicts(Session session, String response, TestRunResult result) {
+        FixerVerdicts.parse(response).forEach((method, entry) -> {
+            if (!result.failingTests().contains(method) || session.judged.containsKey(method)) {
+                return;
+            }
+            if (entry.verdict() == FixerVerdicts.Verdict.BUG) {
+                session.bugs.put(method, new SuspectedBug(method, entry.reason()));
+            } else {
+                session.bugs.remove(method);
+            }
+        });
+    }
+
+    /**
+     * Derniere chance sans IA : retirer de la version livree les methodes encore en echec (jamais les bugs)
+     * et re-executer. La version complete est conservee pour revue.
+     */
+    private GeneratedTest finish(Session session, TestRunResult result) {
+        GeneratedTest test = session.test;
+        if (result.outcome() == RunOutcome.COMPILE_ERROR) {
+            return test.withExecution(TestStatus.COMPILE_ERROR, session.fixes, List.of(), result.feedback(), session.agents);
+        }
+        Set<String> toRemove = new LinkedHashSet<>(result.failingTests());
+        toRemove.removeAll(session.bugs.keySet());
+        Optional<String> pruned = toRemove.isEmpty() ? Optional.empty() : editor.removeTestMethods(test.content(), toRemove);
         if (pruned.isEmpty()) {
-            return test.withExecution(TestStatus.FAILED, fixes, bugsAmong(bugs, result), result.feedback(), agents);
+            return test.withExecution(TestStatus.FAILED, session.fixes, session.bugsAmong(result), result.feedback(),
+                    session.agents);
         }
 
         GeneratedTest prunedTest = test.withContent(pruned.get());
-        TestRunResult rerun = run(workspace, prunedTest, fixes + 1);
-        List<String> removed = List.copyOf(wrong);
-        log.info("{}: removed failing tests {} -> {}", test.testClassName(), removed, rerun.outcome());
+        TestRunResult rerun = run(session.workspace, prunedTest, session.fixes + 1);
+        List<String> removed = List.copyOf(toRemove);
+        String removedErrors = result.failures().stream()
+                .filter(f -> toRemove.contains(f.method()))
+                .map(f -> "- " + f.method() + " : " + f.message() + (f.location().isBlank() ? "" : "\n" + f.location()))
+                .collect(Collectors.joining("\n"));
+        log.info("{}: removed failing tests {} (kept for review) -> {}", test.testClassName(), removed, rerun.outcome());
+
+        TestStatus status;
         if (rerun.outcome() == RunOutcome.PASSED) {
-            return prunedTest.withExecution(TestStatus.PASSED, fixes, List.of(), "", agents, removed);
+            status = TestStatus.PASSED;
+        } else if (session.allFailuresAreBugs(rerun)) {
+            status = TestStatus.SUSPECTED_BUG;
+        } else {
+            return test.withExecution(TestStatus.FAILED, session.fixes, session.bugsAmong(result), result.feedback(),
+                    session.agents);
         }
-        if (allFailuresAreBugs(rerun, bugs)) {
-            return prunedTest.withExecution(TestStatus.SUSPECTED_BUG, fixes, bugsAmong(bugs, rerun),
-                    rerun.feedback(), agents, removed);
-        }
-        return test.withExecution(TestStatus.FAILED, fixes, bugsAmong(bugs, result), result.feedback(), agents);
+        List<SuspectedBug> bugs = status == TestStatus.SUSPECTED_BUG ? session.bugsAmong(rerun) : List.of();
+        return prunedTest.withExecution(status, session.fixes, bugs, "", session.agents)
+                .withRemovedTests(removed, test.content(), removedErrors);
     }
 
     /** Reparations sans IA ; vide si aucune regle ne s'applique ou si le code ne change pas. */
@@ -172,25 +240,48 @@ public class TestExecutionLoop {
         return result;
     }
 
-    private static void applyVerdicts(String response, TestRunResult result, Map<String, SuspectedBug> bugs) {
-        FixerVerdicts.parse(response).forEach((method, entry) -> {
-            if (!result.failingTests().contains(method)) {
-                return;
-            }
-            if (entry.verdict() == FixerVerdicts.Verdict.BUG) {
-                bugs.put(method, new SuspectedBug(method, entry.reason()));
-            } else {
-                bugs.remove(method);
-            }
-        });
+    private static boolean isTestSideError(TestFailure failure) {
+        return TEST_SIDE_ERRORS.stream().anyMatch(failure.message()::startsWith);
     }
 
-    private static boolean allFailuresAreBugs(TestRunResult result, Map<String, SuspectedBug> bugs) {
-        return result.outcome() == RunOutcome.TESTS_FAILED && !result.failingTests().isEmpty()
-                && bugs.keySet().containsAll(result.failingTests());
-    }
+    /** Etat de la validation d'un test. */
+    private static final class Session {
+        final TestWorkspace workspace;
+        final SourceUnit source;
+        final List<AgentRole> agents;
+        final Map<String, SuspectedBug> bugs = new LinkedHashMap<>();
+        /** Verdicts du JUGE (ou evidents) : methode -> true si le code a tort. */
+        final Map<String, Boolean> judged = new LinkedHashMap<>();
+        GeneratedTest test;
+        int fixes;
+        int repairPasses;
 
-    private static List<SuspectedBug> bugsAmong(Map<String, SuspectedBug> bugs, TestRunResult result) {
-        return result.failingTests().stream().filter(bugs::containsKey).map(bugs::get).toList();
+        Session(TestWorkspace workspace, SourceUnit source, GeneratedTest initial) {
+            this.workspace = workspace;
+            this.source = source;
+            this.test = initial;
+            this.agents = new ArrayList<>(initial.agents());
+        }
+
+        void use(AgentRole role) {
+            if (!agents.contains(role)) {
+                agents.add(role);
+            }
+        }
+
+        boolean allFailuresAreBugs(TestRunResult result) {
+            return result.outcome() == RunOutcome.TESTS_FAILED && !result.failingTests().isEmpty()
+                    && bugs.keySet().containsAll(result.failingTests());
+        }
+
+        List<SuspectedBug> bugsAmong(TestRunResult result) {
+            return result.failingTests().stream().filter(bugs::containsKey).map(bugs::get).toList();
+        }
+
+        Map<String, Boolean> judgedAmong(TestRunResult result) {
+            Map<String, Boolean> among = new LinkedHashMap<>();
+            result.failingTests().stream().filter(judged::containsKey).forEach(m -> among.put(m, judged.get(m)));
+            return among;
+        }
     }
 }

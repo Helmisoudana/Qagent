@@ -15,4 +15,7 @@ public interface TestCodeEditorPort {
      * @return le nouveau code, ou vide si le code ne se lit pas ou s'il ne resterait aucune methode de test
      */
     Optional<String> removeTestMethods(String testCode, Set<String> methodNames);
+
+    /** Code source d'une methode (annotations comprises), ou vide si introuvable. */
+    Optional<String> methodSource(String testCode, String methodName);
 }

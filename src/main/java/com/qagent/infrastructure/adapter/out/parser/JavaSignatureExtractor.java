@@ -112,6 +112,48 @@ public class JavaSignatureExtractor {
         return Optional.of(sb.append("}\n").toString());
     }
 
+    /**
+     * Specification d'une classe : Javadoc complete du type et de chaque membre non prive, avec les signatures,
+     * sans aucun corps de methode. C'est ce que dit le code qu'il fait, pas ce qu'il fait reellement.
+     */
+    public Optional<String> specification(String qualifiedName, String content) {
+        Optional<CompilationUnit> cu = parse(content);
+        if (cu.isEmpty() || cu.get().getTypes().isEmpty()) {
+            return Optional.empty();
+        }
+        String simpleName = qualifiedName.substring(qualifiedName.lastIndexOf('.') + 1);
+        TypeDeclaration<?> type = cu.get().getTypes().stream()
+                .filter(t -> t.getNameAsString().equals(simpleName))
+                .findFirst()
+                .orElse(cu.get().getTypes().get(0));
+
+        StringBuilder sb = new StringBuilder();
+        type.getJavadoc().ifPresent(j -> sb.append(javadocBlock(j.toText(), "")));
+        type.getAnnotations().forEach(a -> sb.append('@').append(a.getName().getIdentifier()).append('\n'));
+        sb.append(header(type)).append(" {\n");
+        if (type instanceof EnumDeclaration e) {
+            sb.append("    ").append(e.getEntries().stream().map(EnumConstantDeclaration::getNameAsString)
+                    .collect(Collectors.joining(", "))).append(";\n");
+        }
+        for (BodyDeclaration<?> member : type.getMembers()) {
+            Optional<String> signature = memberSignature(member);
+            if (signature.isEmpty()) {
+                continue;
+            }
+            if (member instanceof com.github.javaparser.ast.nodeTypes.NodeWithJavadoc<?> documented) {
+                documented.getJavadoc().ifPresent(j -> sb.append(javadocBlock(j.toText(), "    ")));
+            }
+            sb.append("    ").append(signature.get()).append('\n');
+        }
+        return Optional.of(sb.append("}\n").toString());
+    }
+
+    private static String javadocBlock(String text, String indent) {
+        StringBuilder sb = new StringBuilder(indent).append("/**\n");
+        text.strip().lines().forEach(line -> sb.append(indent).append(" * ").append(line.strip()).append('\n'));
+        return sb.append(indent).append(" */\n").toString();
+    }
+
     private static String header(TypeDeclaration<?> type) {
         String modifiers = modifiers(type.getModifiers());
         if (type instanceof RecordDeclaration r) {

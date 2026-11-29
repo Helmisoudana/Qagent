@@ -46,11 +46,13 @@ def log(msg):
 # Tests livres par QAgent : valides (unit, integration) et revelant un bug (suspected-bugs).
 # Les tests rejetes (rejected/) ne sont pas evalues.
 DELIVERED = ("unit", "integration", "suspected-bugs/unit", "suspected-bugs/integration")
+# Version complete des tests dont des methodes en echec ont ete retirees (option --with-review).
+REVIEW = ("to-review/unit", "to-review/integration")
 
 
-def copy_generated_tests(run_dir: Path, project: Path):
+def copy_generated_tests(run_dir: Path, project: Path, with_review: bool = False):
     copied = []
-    for folder in DELIVERED:
+    for folder in DELIVERED + (REVIEW if with_review else ()):
         src_root = run_dir / folder / "src" / "test" / "java"
         if not src_root.is_dir():
             continue
@@ -113,6 +115,8 @@ def main():
     parser.add_argument("--demo", type=Path, default=ROOT / "demo" / "banque-app")
     parser.add_argument("--patches", type=Path, default=ROOT / "demo" / "oracle-tests" / "corrections")
     parser.add_argument("--keep", action="store_true", help="garder le dossier de travail temporaire")
+    parser.add_argument("--with-review", action="store_true",
+                        help="evaluer aussi la version complete des tests de to-review/ (methodes retirees comprises)")
     args = parser.parse_args()
 
     run_dir = args.run_dir.resolve()
@@ -124,7 +128,7 @@ def main():
     shutil.copytree(args.demo, project, ignore=shutil.ignore_patterns("target"))
 
     try:
-        generated = copy_generated_tests(run_dir, project)
+        generated = copy_generated_tests(run_dir, project, args.with_review)
         log(f"{len(generated)} fichiers de test generes copies")
         if not generated:
             sys.exit("Aucun test genere dans ce lancement.")
@@ -167,7 +171,7 @@ def main():
         result = {"resume": summary, "bugs": bugs, "ne_compilent_pas": not_compiling,
                   "resultats_version_buggee": buggy}
 
-        out_dir = run_dir / "evaluation"
+        out_dir = run_dir / ("evaluation-with-review" if args.with_review else "evaluation")
         out_dir.mkdir(exist_ok=True)
         (out_dir / "evaluation.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         (out_dir / "evaluation.md").write_text(markdown(result), encoding="utf-8")

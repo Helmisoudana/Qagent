@@ -16,6 +16,7 @@ import com.qagent.domain.model.RunOutcome;
 import com.qagent.domain.model.SourceKind;
 import com.qagent.domain.model.SourceUnit;
 import com.qagent.domain.model.SuspectedBug;
+import com.qagent.domain.model.TestFailure;
 import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.TestStatus;
 import com.qagent.domain.model.TestType;
@@ -90,6 +91,76 @@ class TestExecutionLoopTest {
         assertThat(result.fixAttempts()).isZero();
         assertThat(result.agents()).containsExactly(AgentRole.GENERALIST);
         verify(llm, never()).chat(any(), anyString(), anyString());
+    }
+
+    private static TestRunResult failingWith(String method, String message) {
+        return new TestRunResult(RunOutcome.TESTS_FAILED, 3, List.of(method), "- " + method + " : " + message, 10,
+                List.of(), List.of(new TestFailure(method, message, "at FeesTest line 9: assertEquals(...)")));
+    }
+
+    @Test
+    void should_report_suspected_bug_without_fixer_when_judge_blames_the_code() {
+        TestRunResult b4 = failingWith("should_compute_example", "AssertionFailedError: expected: <6.00> but was: <0.00>");
+        when(runner.run(eq(WS), any())).thenReturn(b4);
+        when(editor.methodSource(anyString(), eq("should_compute_example"))).thenReturn(Optional.of("@Test void should_compute_example() {}"));
+        when(llm.chat(eq(AgentRole.JUDGE), anyString(), anyString()))
+                .thenReturn("CODE\nThe Javadoc example says 1000 at 3 % for 73 days = 6.00.");
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.SUSPECTED_BUG);
+        assertThat(result.suspectedBugs()).containsExactly(new SuspectedBug("should_compute_example",
+                "The Javadoc example says 1000 at 3 % for 73 days = 6.00."));
+        assertThat(result.agents()).contains(AgentRole.JUDGE).doesNotContain(AgentRole.FIXER);
+        verify(llm, never()).chat(eq(AgentRole.FIXER), anyString(), anyString());
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(llm).chat(eq(AgentRole.JUDGE), anyString(), prompt.capture());
+        assertThat(prompt.getValue()).contains("expected: <6.00> but was: <0.00>").contains("should_compute_example() {}");
+    }
+
+    @Test
+    void should_pass_judge_verdicts_to_the_fixer_and_ignore_a_contrary_fixer_verdict() {
+        TestRunResult wrong = failingWith("should_x", "AssertionFailedError: expected: <0.10> but was: <1.00>");
+        when(runner.run(eq(WS), any())).thenReturn(wrong, passed());
+        when(llm.chat(eq(AgentRole.JUDGE), anyString(), anyString())).thenReturn("TEST - the minimum fee is 1.00");
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString()))
+                .thenReturn(fixer("VERDICT\n- should_x: BUG - contrary opinion", "class FeesTest { v2 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(llm).chat(eq(AgentRole.FIXER), anyString(), prompt.capture());
+        assertThat(prompt.getValue()).contains("should_x: TEST_ERROR - fix this test");
+    }
+
+    @Test
+    void should_not_ask_the_judge_about_errors_that_come_from_the_test_itself() {
+        TestRunResult conversion = failingWith("should_reject",
+                "org.junit.jupiter.api.extension.ParameterResolutionException: No ParameterResolver registered");
+        when(runner.run(eq(WS), any())).thenReturn(conversion, passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("", "class FeesTest { v2 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        verify(llm, never()).chat(eq(AgentRole.JUDGE), anyString(), anyString());
+    }
+
+    @Test
+    void should_keep_the_full_test_for_review_when_failing_methods_are_removed() {
+        TestRunResult wrong = failingWith("should_x", "AssertionFailedError: expected: <1> but was: <2>");
+        when(runner.run(eq(WS), any())).thenReturn(wrong, passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn("no code");
+        when(editor.removeTestMethods(anyString(), eq(Set.of("should_x")))).thenReturn(Optional.of("class FeesTest { kept }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.content()).contains("kept");
+        assertThat(result.reviewContent()).contains("v1");
+        assertThat(result.removedTests()).containsExactly("should_x");
+        assertThat(result.lastError()).contains("should_x").contains("expected: <1> but was: <2>");
     }
 
     @Test

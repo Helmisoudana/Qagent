@@ -6,10 +6,15 @@ package com.qagent.application.prompt;
 import com.qagent.domain.model.AgentRole;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.RunOutcome;
-import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.SourceKind;
 import com.qagent.domain.model.SourceUnit;
+import com.qagent.domain.model.TestFailure;
+import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.TestType;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Tous les prompts utilises par les agents. */
 public final class PromptCatalog {
@@ -80,11 +85,59 @@ public final class PromptCatalog {
                     2. Then ONE complete Java file inside a single ```java block. Keep it short: under 150 lines;
                        remove redundant cases rather than adding new ones.
                     """ + HEADER_RULE;
+            case JUDGE -> """
+                    You are a strict judge. A unit test fails. You decide who is wrong, using ONLY the
+                    specification (Javadoc and comments) of the class under test. The implementation is hidden on
+                    purpose: do not guess how the code works.
+                    - If the value or behaviour the TEST expects is what the specification says, the CODE is wrong.
+                    - If the test expects something the specification does not say, or the test is badly written,
+                      the TEST is wrong.
+                    Answer on the FIRST line with exactly one word: CODE or TEST.
+                    On the second line, give one short sentence citing the specification.
+                    """;
         };
+    }
+
+    /** Question courte au JUGE pour un seul test en echec. */
+    public static String judgePrompt(SourceUnit source, String testMethod, String methodCode, List<TestFailure> failures) {
+        String spec = source.specification().isBlank() ? source.content() : source.specification();
+        String observed = failures.stream()
+                .map(f -> "- " + f.message() + (f.location().isBlank() ? "" : "\n  " + f.location().replace("\n", "\n  ")))
+                .collect(Collectors.joining("\n"));
+        return """
+                Specification of %s (implementation hidden):
+                ```java
+                %s
+                ```
+
+                Failing test method %s:
+                ```java
+                %s
+                ```
+
+                Observed failure(s) when running the test against the real code:
+                %s
+
+                According to the specification only, who is wrong: the CODE or the TEST?
+                """.formatted(source.className(), spec, testMethod,
+                methodCode == null || methodCode.isBlank() ? "(source not available)" : methodCode, observed);
     }
 
     public static String fixPrompt(SourceUnit source, GeneratedTest test, TestRunResult result,
                                    int attempt, int maxAttempts) {
+        return fixPrompt(source, test, result, attempt, maxAttempts, Map.of());
+    }
+
+    /**
+     * @param judged verdicts deja rendus par le JUGE : methode -> true si le CODE a tort (bug, garder l'assertion)
+     */
+    public static String fixPrompt(SourceUnit source, GeneratedTest test, TestRunResult result,
+                                   int attempt, int maxAttempts, Map<String, Boolean> judged) {
+        String verdicts = judged.isEmpty() ? "" : "Verdicts of the judge (follow them):\n" + judged.entrySet().stream()
+                .map(e -> "- " + e.getKey() + (e.getValue()
+                        ? ": BUG in the code - keep this test and its assertions UNCHANGED"
+                        : ": TEST_ERROR - fix this test so that it matches the specification"))
+                .collect(Collectors.joining("\n")) + "\n";
         String problem = result.outcome() == RunOutcome.COMPILE_ERROR
                 ? "The test class does NOT compile. Compiler errors:"
                 : "The test class compiles but these tests FAIL (" + String.join(", ", result.failingTests())
@@ -98,7 +151,7 @@ public final class PromptCatalog {
                 ```
                 %s
                 ```
-
+                %s
                 Class under test (its Javadoc is the specification):
                 ```java
                 %s
@@ -115,6 +168,7 @@ public final class PromptCatalog {
                 test.testClassName(), test.packageName(),
                 problem,
                 result.feedback(),
+                verdicts,
                 source.content(),
                 dependenciesSection(source),
                 test.content());

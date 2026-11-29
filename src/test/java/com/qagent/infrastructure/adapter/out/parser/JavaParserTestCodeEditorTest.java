@@ -68,6 +68,16 @@ class JavaParserTestCodeEditorTest {
     }
 
     @Test
+    void should_extract_the_source_of_one_method_with_its_annotations() {
+        assertThat(editor.methodSource(CODE, "should_remove")).get().asString()
+                .contains("@ParameterizedTest")
+                .contains("@CsvSource")
+                .contains("void should_remove(int amount, String expected)")
+                .doesNotContain("should_keep");
+        assertThat(editor.methodSource(CODE, "unknown")).isEmpty();
+    }
+
+    @Test
     void should_return_empty_when_code_does_not_parse() {
         assertThat(editor.removeTestMethods("class Broken {", Set.of("x"))).isEmpty();
     }

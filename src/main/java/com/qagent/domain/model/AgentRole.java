@@ -10,5 +10,7 @@ public enum AgentRole {
     REVIEWER,
     GENERALIST,
     /** Corrige un test a partir des erreurs de compilation ou d'execution. */
-    FIXER
+    FIXER,
+    /** Decide, pour un test en echec, si c'est le code (bug) ou le test qui a tort, d'apres la specification seule. */
+    JUDGE
 }

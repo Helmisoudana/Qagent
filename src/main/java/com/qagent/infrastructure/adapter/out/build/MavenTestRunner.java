@@ -7,6 +7,7 @@ import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.domain.exception.QAgentException;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.RunOutcome;
+import com.qagent.domain.model.TestFailure;
 import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.TestWorkspace;
 import com.qagent.infrastructure.adapter.out.git.JGitTreeExporter;
@@ -144,6 +145,7 @@ public class MavenTestRunner implements TestRunnerPort {
             NodeList cases = factory.newDocumentBuilder().parse(in).getElementsByTagName("testcase");
 
             Set<String> failing = new LinkedHashSet<>();
+            List<TestFailure> failures = new ArrayList<>();
             StringBuilder feedback = new StringBuilder();
             int run = 0;
             for (int i = 0; i < cases.getLength(); i++) {
@@ -157,16 +159,18 @@ public class MavenTestRunner implements TestRunnerPort {
                     continue;
                 }
                 String name = testCase.getAttribute("name");
-                failing.add(MavenOutputParser.methodName(name));
-                feedback.append("- ").append(name).append(" : ")
-                        .append(problem.getAttribute("type")).append(": ")
-                        .append(problem.getAttribute("message")).append('\n')
-                        .append(MavenOutputParser.relevantFrames(problem.getTextContent(),
-                                test.qualifiedTestClassName(), test.content())).append('\n');
+                String method = MavenOutputParser.methodName(name);
+                String message = problem.getAttribute("type") + ": " + problem.getAttribute("message").strip();
+                String frames = MavenOutputParser.relevantFrames(problem.getTextContent(),
+                        test.qualifiedTestClassName(), test.content());
+                failing.add(method);
+                failures.add(new TestFailure(method, message, frames));
+                feedback.append("- ").append(name).append(" : ").append(message).append('\n')
+                        .append(frames).append('\n');
             }
             RunOutcome outcome = failing.isEmpty() ? RunOutcome.PASSED : RunOutcome.TESTS_FAILED;
             return new TestRunResult(outcome, run, new ArrayList<>(failing),
-                    MavenOutputParser.truncate(feedback.toString(), MAX_FEEDBACK), duration);
+                    MavenOutputParser.truncate(feedback.toString(), MAX_FEEDBACK), duration, List.of(), failures);
         } catch (Exception e) {
             return new TestRunResult(RunOutcome.ERROR, 0, List.of(), "Unreadable Surefire report: " + e.getMessage(), duration);
         }
