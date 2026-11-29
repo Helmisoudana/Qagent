@@ -128,6 +128,70 @@ class JavaParserTestRepairerTest {
     }
 
     @Test
+    void should_stop_mocking_an_enum_and_turn_when_on_a_variable_into_an_assignment() {
+        String test = """
+                package com.demo.banque.service;
+                class CalculateurFraisTest {
+                    @Mock
+                    private CompteType compteType;
+                    @InjectMocks
+                    private CalculateurFrais calculateurFrais;
+
+                    @Test
+                    void maximumFraisForCourant() {
+                        when(compteType).thenReturn(CompteType.COURANT);
+                        BigDecimal frais = calculateurFrais.fraisRetrait(new BigDecimal("1000"), compteType);
+                    }
+                }
+                """;
+
+        Repair repair = repairer.normalize(test, FRAIS).orElseThrow();
+
+        assertThat(repair.code())
+                .doesNotContain("@Mock")
+                .contains("private CompteType compteType;")
+                .contains("compteType = CompteType.COURANT;")
+                .doesNotContain("when(compteType)")
+                .contains("@InjectMocks");
+        assertThat(repair.repairs()).containsExactly("no @Mock on value type CompteType",
+                "when(compteType).thenReturn(...) -> assignment");
+    }
+
+    @Test
+    void should_give_a_default_value_to_an_unmocked_field_that_is_never_assigned() {
+        String test = """
+                package com.demo.banque.service;
+                class T {
+                    @Mock BigDecimal solde;
+                    @Mock CompteType type;
+                    @Mock Repository repository;
+                    void t() { }
+                }
+                """;
+
+        Repair repair = repairer.normalize(test, FRAIS).orElseThrow();
+
+        assertThat(repair.code())
+                .contains("BigDecimal solde = BigDecimal.ZERO;")
+                .contains("CompteType type = CompteType.COURANT;")
+                .contains("@Mock Repository repository;");
+    }
+
+    @Test
+    void should_leave_valid_mockito_usage_unchanged() {
+        String test = """
+                package p;
+                class T {
+                    @Mock Repository repository;
+                    void t() { when(repository.findAll()).thenReturn(List.of()); }
+                }
+                """;
+
+        assertThat(repairer.normalize(test, FRAIS)).isEmpty();
+        assertThat(repairer.normalize("class Broken {", FRAIS)).isEmpty();
+    }
+
+    @Test
     void should_return_empty_for_unknown_symbols_other_errors_or_unparsable_code() {
         String test = "package p; class T { void t() { mockCollaborator.someMethod(); } }";
 

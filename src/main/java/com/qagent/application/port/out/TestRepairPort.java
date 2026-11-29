@@ -24,4 +24,12 @@ public interface TestRepairPort {
 
     /** @return la version reparee, ou vide si aucune regle ne s'applique */
     Optional<Repair> repair(String testCode, List<CompileError> errors, SourceUnit source);
+
+    /**
+     * Corrige, avant toute execution, les constructions toujours fausses : {@code @Mock} sur un objet valeur
+     * (enum, record, BigDecimal, String...) et {@code when(variable).thenReturn(v)}.
+     *
+     * @return la version corrigee, ou vide si rien n'est a corriger
+     */
+    Optional<Repair> normalize(String testCode, SourceUnit source);
 }

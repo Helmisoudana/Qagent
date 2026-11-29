@@ -12,8 +12,14 @@ import com.github.javaparser.ast.Modifier;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
+import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.expr.AnnotationExpr;
+import com.github.javaparser.ast.expr.AssignExpr;
+import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.FieldAccessExpr;
+import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
+import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter;
 import com.qagent.application.port.out.TestRepairPort;
 import com.qagent.domain.model.CompileError;
@@ -22,6 +28,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +49,16 @@ import java.util.regex.Pattern;
 public class JavaParserTestRepairer implements TestRepairPort {
 
     private static final Pattern DEPENDENCY_HEADER = Pattern.compile("^// ([\\w.]+)$", Pattern.MULTILINE);
+    private static final Pattern DEPENDENCY_ENUM = Pattern.compile("\\benum (\\w+)[^{]*\\{\\s*([^}]*)");
+    private static final Pattern DEPENDENCY_RECORD = Pattern.compile("\\brecord (\\w+)\\s*\\(");
+
+    /** Objets valeur du JDK, avec leur valeur par defaut quand un champ n'est jamais affecte. */
+    private static final Map<String, String> VALUE_TYPES = Map.ofEntries(
+            Map.entry("String", "\"\""), Map.entry("BigDecimal", "BigDecimal.ZERO"),
+            Map.entry("BigInteger", "BigInteger.ZERO"), Map.entry("Integer", "0"), Map.entry("Long", "0L"),
+            Map.entry("Double", "0.0"), Map.entry("Boolean", "false"), Map.entry("UUID", ""),
+            Map.entry("Instant", ""), Map.entry("LocalDate", ""), Map.entry("LocalDateTime", ""),
+            Map.entry("Duration", ""), Map.entry("Optional", ""));
 
     /** Types courants dans un test : JDK, JUnit 5, Mockito, Spring Boot Test. */
     private static final Map<String, String> KNOWN_TYPES = new HashMap<>();
@@ -146,6 +163,89 @@ public class JavaParserTestRepairer implements TestRepairPort {
             return Optional.empty();
         }
         return Optional.of(new Repair(LexicalPreservingPrinter.print(cu), new ArrayList<>(repairs)));
+    }
+
+    @Override
+    public Optional<Repair> normalize(String testCode, SourceUnit source) {
+        Optional<CompilationUnit> parsed = parse(testCode);
+        if (parsed.isEmpty()) {
+            return Optional.empty();
+        }
+        CompilationUnit cu = LexicalPreservingPrinter.setup(parsed.get());
+        Map<String, String> valueTypes = valueTypes(source);
+        Set<String> repairs = new LinkedHashSet<>();
+
+        // 1. @Mock sur un objet valeur : on utilise une vraie valeur.
+        Map<String, String> unmocked = new LinkedHashMap<>();
+        for (FieldDeclaration field : cu.findAll(FieldDeclaration.class)) {
+            Optional<AnnotationExpr> mock = field.getAnnotationByName("Mock");
+            String type = field.getElementType().asString();
+            if (mock.isPresent() && valueTypes.containsKey(type)) {
+                mock.get().remove();
+                field.getVariables().forEach(v -> unmocked.put(v.getNameAsString(), type));
+                repairs.add("no @Mock on value type " + type);
+            }
+        }
+
+        // 2. when(variable).thenReturn(v) : ce n'est pas un appel de methode, on affecte la valeur.
+        Set<String> assigned = new LinkedHashSet<>();
+        for (MethodCallExpr thenReturn : cu.findAll(MethodCallExpr.class, c -> c.getNameAsString().equals("thenReturn"))) {
+            Optional<MethodCallExpr> when = thenReturn.getScope()
+                    .filter(Expression::isMethodCallExpr).map(Expression::asMethodCallExpr)
+                    .filter(c -> c.getNameAsString().equals("when") && c.getArguments().size() == 1)
+                    .filter(c -> c.getArgument(0).isNameExpr());
+            Optional<ExpressionStmt> statement = thenReturn.findAncestor(ExpressionStmt.class)
+                    .filter(s -> s.getExpression() == thenReturn);
+            if (when.isEmpty() || statement.isEmpty() || thenReturn.getArguments().isEmpty()) {
+                continue;
+            }
+            NameExpr target = when.get().getArgument(0).asNameExpr();
+            statement.get().setExpression(new AssignExpr(target.clone(), thenReturn.getArgument(0).clone(),
+                    AssignExpr.Operator.ASSIGN));
+            assigned.add(target.getNameAsString());
+            repairs.add("when(" + target.getNameAsString() + ").thenReturn(...) -> assignment");
+        }
+        cu.findAll(AssignExpr.class).forEach(a -> {
+            if (a.getTarget().isNameExpr()) {
+                assigned.add(a.getTarget().asNameExpr().getNameAsString());
+            }
+        });
+
+        // 3. Un champ qui n'est plus un mock et n'est jamais affecte recoit une valeur par defaut.
+        for (FieldDeclaration field : cu.findAll(FieldDeclaration.class)) {
+            for (VariableDeclarator variable : field.getVariables()) {
+                String name = variable.getNameAsString();
+                String defaultValue = valueTypes.get(unmocked.getOrDefault(name, ""));
+                if (unmocked.containsKey(name) && !assigned.contains(name) && variable.getInitializer().isEmpty()
+                        && defaultValue != null && !defaultValue.isEmpty()) {
+                    variable.setInitializer(StaticJavaParser.parseExpression(defaultValue));
+                    repairs.add(name + " = " + defaultValue);
+                }
+            }
+        }
+
+        if (repairs.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Repair(LexicalPreservingPrinter.print(cu), new ArrayList<>(repairs)));
+    }
+
+    /**
+     * Objets valeur qu'il ne faut jamais "mocker", avec leur valeur par defaut (vide si aucune) :
+     * types courants du JDK, enums (premiere constante) et records du projet.
+     */
+    private static Map<String, String> valueTypes(SourceUnit source) {
+        Map<String, String> types = new HashMap<>(VALUE_TYPES);
+        Matcher enumMatcher = DEPENDENCY_ENUM.matcher(source.dependencies());
+        while (enumMatcher.find()) {
+            String first = enumMatcher.group(2).split("[,;\\s]+")[0].strip();
+            types.put(enumMatcher.group(1), first.isEmpty() ? "" : enumMatcher.group(1) + "." + first);
+        }
+        Matcher recordMatcher = DEPENDENCY_RECORD.matcher(source.dependencies());
+        while (recordMatcher.find()) {
+            types.put(recordMatcher.group(1), "");
+        }
+        return types;
     }
 
     /** Types du projet connus pour cette classe : ses imports, les signatures de ses dependances, elle-meme. */

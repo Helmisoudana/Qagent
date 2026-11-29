@@ -164,6 +164,22 @@ class TestExecutionLoopTest {
     }
 
     @Test
+    void should_normalize_the_test_before_running_it() {
+        when(repairer.normalize(anyString(), eq(SOURCE))).thenReturn(Optional.of(
+                new TestRepairPort.Repair("class FeesTest { normalized }", List.of("no @Mock on value type CompteType"))));
+        when(runner.run(eq(WS), any())).thenReturn(passed());
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.content()).contains("normalized");
+        assertThat(result.autoRepairs()).containsExactly("no @Mock on value type CompteType");
+        ArgumentCaptor<GeneratedTest> ran = ArgumentCaptor.forClass(GeneratedTest.class);
+        verify(runner).run(eq(WS), ran.capture());
+        assertThat(ran.getValue().content()).contains("normalized");
+    }
+
+    @Test
     void should_repair_compile_errors_without_llm_before_calling_the_fixer() {
         TestRunResult missingImport = new TestRunResult(RunOutcome.COMPILE_ERROR, 0, List.of(), "cannot find symbol", 10,
                 List.of(new CompileError(3, "cannot find symbol", "class BigDecimal")));

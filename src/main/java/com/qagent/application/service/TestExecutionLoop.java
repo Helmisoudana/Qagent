@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
  *
  * <ol>
  *   <li>Le test est compile et execute dans la copie isolee du projet. S'il passe : PASSED.</li>
+ *   <li>Avant chaque execution, sans IA : pas de {@code @Mock} sur un objet valeur, pas de {@code when(variable)}.</li>
  *   <li>Erreur de compilation : d'abord des reparations sans IA (imports, constantes), sans compter de tentative.</li>
  *   <li>Tests en echec : le JUGE recoit, pour chaque methode, la specification seule (Javadoc, sans le code)
  *       et l'echec observe, et dit qui a tort : le CODE (bug) ou le TEST. Si tous les echecs sont des bugs :
@@ -77,6 +78,7 @@ public class TestExecutionLoop {
     public GeneratedTest validate(TestWorkspace workspace, SourceUnit source, GeneratedTest initial) {
         Session session = new Session(workspace, source, initial);
         while (true) {
+            normalize(session);
             TestRunResult result = run(workspace, session.test, session.fixes + 1);
 
             if (result.outcome() == RunOutcome.PASSED) {
@@ -218,6 +220,22 @@ public class TestExecutionLoop {
                 .withRemovedTests(removed, test.content(), removedErrors);
     }
 
+    /** Avant chaque execution d'un nouveau code : corrections sans IA des constructions toujours fausses. */
+    private void normalize(Session session) {
+        if (session.test.content().equals(session.lastNormalized)) {
+            return;
+        }
+        repairer.normalize(session.test.content(), session.source)
+                .filter(r -> !r.code().strip().equals(session.test.content().strip()))
+                .ifPresent(r -> {
+                    log.info("{}: normalized without LLM {}", session.test.testClassName(), r.repairs());
+                    List<String> all = new ArrayList<>(session.test.autoRepairs());
+                    all.addAll(r.repairs());
+                    session.test = session.test.withContent(r.code()).withAutoRepairs(all);
+                });
+        session.lastNormalized = session.test.content();
+    }
+
     /** Reparations sans IA ; vide si aucune regle ne s'applique ou si le code ne change pas. */
     private Optional<GeneratedTest> autoRepair(GeneratedTest test, TestRunResult result, SourceUnit source) {
         Optional<TestRepairPort.Repair> repair = repairer.repair(test.content(), result.compileErrors(), source);
@@ -255,6 +273,8 @@ public class TestExecutionLoop {
         GeneratedTest test;
         int fixes;
         int repairPasses;
+        /** Dernier code deja normalise : on ne refait pas le travail si le code n'a pas change. */
+        String lastNormalized = "";
 
         Session(TestWorkspace workspace, SourceUnit source, GeneratedTest initial) {
             this.workspace = workspace;
