@@ -92,8 +92,12 @@ public final class PromptCatalog {
                     - If the value or behaviour the TEST expects is what the specification says, the CODE is wrong.
                     - If the test expects something the specification does not say, or the test is badly written,
                       the TEST is wrong.
-                    Answer on the FIRST line with exactly one word: CODE or TEST.
-                    On the second line, give one short sentence citing the specification.
+                    Answer in exactly three lines:
+                    1. One word: CODE or TEST.
+                    2. QUOTE: "<the sentence of the specification that defines the expected behaviour,
+                       copied EXACTLY, word for word>". It will be checked automatically: an invented or
+                       paraphrased quote makes your answer invalid.
+                    3. One short sentence explaining your decision.
                     """;
         };
     }

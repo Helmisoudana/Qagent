@@ -36,6 +36,25 @@ class JudgeVerdictTest {
     }
 
     @Test
+    void should_read_the_quote_line_and_keep_the_reason_separate() {
+        String answer = """
+                CODE
+                QUOTE: "Exemples valides : FR76 3000 6000 0112 3456 7890 189, NO93 8601 1117 947."
+                The Norwegian example of the specification is refused by the code.
+                """;
+
+        assertThat(JudgeVerdict.parse(answer)).contains(new JudgeVerdict(true,
+                "Exemples valides : FR76 3000 6000 0112 3456 7890 189, NO93 8601 1117 947.",
+                "The Norwegian example of the specification is refused by the code."));
+    }
+
+    @Test
+    void should_accept_markdown_around_the_quote_label() {
+        assertThat(JudgeVerdict.parse("TEST\n**Quote**: `Le resultat est arrondi a 2 decimales`\nwrong rounding"))
+                .contains(new JudgeVerdict(false, "Le resultat est arrondi a 2 decimales", "wrong rounding"));
+    }
+
+    @Test
     void should_return_empty_without_verdict() {
         assertThat(JudgeVerdict.parse("I am not sure.")).isEmpty();
         assertThat(JudgeVerdict.parse(" ")).isEmpty();

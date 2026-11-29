@@ -57,7 +57,7 @@ qagent:
     judge:
       temperature: 0.0
       num-ctx: 8192
-      max-tokens: 200
+      max-tokens: 300
 
 springdoc:
   swagger-ui:

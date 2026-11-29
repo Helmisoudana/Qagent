@@ -104,18 +104,56 @@ class TestExecutionLoopTest {
         when(runner.run(eq(WS), any())).thenReturn(b4);
         when(editor.methodSource(anyString(), eq("should_compute_example"))).thenReturn(Optional.of("@Test void should_compute_example() {}"));
         when(llm.chat(eq(AgentRole.JUDGE), anyString(), anyString()))
-                .thenReturn("CODE\nThe Javadoc example says 1000 at 3 % for 73 days = 6.00.");
+                .thenReturn("CODE\nQUOTE: \"Fees are capped at 5.00.\"\nThe code does not apply the cap.");
 
         GeneratedTest result = loop.validate(WS, SOURCE, initial);
 
         assertThat(result.status()).isEqualTo(TestStatus.SUSPECTED_BUG);
         assertThat(result.suspectedBugs()).containsExactly(new SuspectedBug("should_compute_example",
-                "The Javadoc example says 1000 at 3 % for 73 days = 6.00."));
+                "\"Fees are capped at 5.00.\" - The code does not apply the cap."));
         assertThat(result.agents()).contains(AgentRole.JUDGE).doesNotContain(AgentRole.FIXER);
         verify(llm, never()).chat(eq(AgentRole.FIXER), anyString(), anyString());
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(llm).chat(eq(AgentRole.JUDGE), anyString(), prompt.capture());
         assertThat(prompt.getValue()).contains("expected: <6.00> but was: <0.00>").contains("should_compute_example() {}");
+    }
+
+    @Test
+    void should_reject_a_code_verdict_whose_quote_is_not_in_the_specification() {
+        TestRunResult wrong = failingWith("should_x", "AssertionFailedError: expected: <0> but was: <null>");
+        when(runner.run(eq(WS), any())).thenReturn(wrong);
+        when(llm.chat(eq(AgentRole.JUDGE), anyString(), anyString()))
+                .thenReturn("CODE\nQUOTE: \"Fees must never be null.\"\nThe code returns null.");
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn("no code");
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.FAILED);
+        assertThat(result.suspectedBugs()).isEmpty();
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(llm).chat(eq(AgentRole.FIXER), anyString(), prompt.capture());
+        assertThat(prompt.getValue()).contains("should_x: TEST_ERROR");
+    }
+
+    @Test
+    void should_overrule_a_test_verdict_when_the_test_uses_an_example_quoted_by_the_specification() {
+        SourceUnit iban = new SourceUnit("src/main/java/x/ValidateurIban.java", "x", "ValidateurIban", "class ValidateurIban {}",
+                SourceKind.OTHER, true, "", "/** Exemples valides : FR76 3000 6000 0112 3456 7890 189, NO93 8601 1117 947. */");
+        GeneratedTest ibanTest = GeneratedTest.of(iban, TestType.UNIT, TestCodeSanitizer.clean("class ValidateurIbanTest { v1 }"),
+                List.of(AgentRole.GENERALIST));
+        when(runner.run(eq(WS), any())).thenReturn(failingWith("estValide_validNorway",
+                "AssertionFailedError: Expecting value to be true but was false"));
+        when(editor.methodSource(anyString(), eq("estValide_validNorway"))).thenReturn(Optional.of(
+                "@Test void estValide_validNorway() { assertThat(v.estValide(\"NO93 8601 1117 947\")).isTrue(); }"));
+        when(llm.chat(eq(AgentRole.JUDGE), anyString(), anyString()))
+                .thenReturn("TEST\nQUOTE: \"Longueur comprise entre 15 et 34\"\nNo Norwegian example in the specification.");
+
+        GeneratedTest result = loop.validate(WS, iban, ibanTest);
+
+        assertThat(result.status()).isEqualTo(TestStatus.SUSPECTED_BUG);
+        assertThat(result.suspectedBugs()).singleElement().extracting(SuspectedBug::reason).asString()
+                .contains("NO93 8601 1117 947");
+        verify(llm, never()).chat(eq(AgentRole.FIXER), anyString(), anyString());
     }
 
     @Test

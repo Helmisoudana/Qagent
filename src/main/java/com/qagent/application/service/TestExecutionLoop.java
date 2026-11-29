@@ -10,6 +10,7 @@ import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.prompt.PromptCatalog;
 import com.qagent.application.support.FixerVerdicts;
 import com.qagent.application.support.JudgeVerdict;
+import com.qagent.application.support.SpecificationEvidence;
 import com.qagent.application.support.TestCodeSanitizer;
 import com.qagent.domain.model.AgentRole;
 import com.qagent.domain.model.GeneratedTest;
@@ -152,17 +153,41 @@ public class TestExecutionLoop {
                 String answer = llm.chat(AgentRole.JUDGE, PromptCatalog.systemPrompt(AgentRole.JUDGE),
                         PromptCatalog.judgePrompt(session.source, method, code, failures));
                 session.use(AgentRole.JUDGE);
-                JudgeVerdict.parse(answer).ifPresent(verdict -> {
-                    log.info("{}.{}: JUDGE says {} ({})", session.test.testClassName(), method,
-                            verdict.codeIsWrong() ? "CODE is wrong" : "TEST is wrong", verdict.reason());
-                    session.judged.put(method, verdict.codeIsWrong());
-                    if (verdict.codeIsWrong()) {
-                        session.bugs.put(method, new SuspectedBug(method, verdict.reason()));
-                    }
-                });
+                JudgeVerdict.parse(answer).ifPresent(verdict -> record(session, method, code, verdict));
             } catch (RuntimeException e) {
                 log.warn("JUDGE unavailable for {}.{}: {}", session.test.testClassName(), method, e.getMessage());
             }
+        }
+    }
+
+    /**
+     * Verifie le verdict du JUGE sans IA avant de l'appliquer :
+     * <ul>
+     *   <li>CODE n'est accepte que si la citation existe vraiment dans la specification ;</li>
+     *   <li>TEST est renverse si le test utilise une valeur que la specification cite mot pour mot.</li>
+     * </ul>
+     */
+    private static void record(Session session, String method, String methodCode, JudgeVerdict verdict) {
+        String spec = session.source.specification().isBlank() ? session.source.content() : session.source.specification();
+        String test = session.test.testClassName() + "." + method;
+        boolean codeIsWrong;
+        String reason;
+        if (verdict.codeIsWrong()) {
+            codeIsWrong = SpecificationEvidence.quoteFound(verdict.quote(), spec);
+            reason = "\"" + verdict.quote() + "\" - " + verdict.reason();
+            log.info("{}: JUDGE says CODE is wrong, quote {} -> {}", test,
+                    codeIsWrong ? "found in the specification" : "NOT found (rejected)", reason);
+        } else {
+            Optional<String> literal = SpecificationEvidence.literalInSpecification(methodCode, spec);
+            codeIsWrong = literal.isPresent();
+            reason = literal.map(l -> "the specification explicitly cites \"" + l + "\", used by this test")
+                    .orElse(verdict.reason());
+            log.info("{}: JUDGE says TEST is wrong{} ({})", test,
+                    codeIsWrong ? ", OVERRULED: the test uses an example quoted by the specification" : "", reason);
+        }
+        session.judged.put(method, codeIsWrong);
+        if (codeIsWrong) {
+            session.bugs.put(method, new SuspectedBug(method, reason));
         }
     }
 
