@@ -12,6 +12,10 @@ qagent:
     retry-backoff-millis: 500
     # ~60 s maximum par reponse a 50 tokens/s (2048 coupait les fichiers de test)
     max-tokens: 3072
+  # Ecrivain et FIXER en 3b (rapides) ; JUGE en 7b (plus precis, reponses tres courtes donc peu couteux)
+  agents:
+    judge:
+      model: qwen2.5-coder:7b
 
 logging:
   level:
