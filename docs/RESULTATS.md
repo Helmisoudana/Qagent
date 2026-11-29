@@ -208,3 +208,40 @@ testee elle-meme (`@Mock CalculateurInterets`), donc chaque appel renvoie `null`
 (`expected: <6.00> but was: <null>`) ; le JUGE, qui ne voit que la specification, a accuse le code.
 Correction ajoutee (sans IA) : `@Mock` sur la classe testee -> `@InjectMocks`, suppression des
 `when(classeTestee.methode(...))`, ajout de `@ExtendWith(MockitoExtension.class)` si besoin.
+
+## Essai 11 : regle "tester la vraie classe"
+
+| Parametre | Valeur |
+|---|---|
+| Modele | `qwen2.5-coder:3b` (profil `dev`) |
+| Lancement | `qagent-output/banque-demo/20261129-230308` |
+| Duree | 7 min 33 s |
+
+| Test | Statut | Corrections sans IA | Methodes signalees comme bug |
+|---|---|---|---|
+| `CalculateurFraisTest` | SUSPECTED_BUG | 8 (mock d'enum, constantes, imports) | 4 |
+| `CalculateurInteretsTest` | SUSPECTED_BUG | 4 (`@Mock BigDecimal`, 3 `when(variable)`) | 5 |
+| `ValidateurIbanTest` | COMPILE_ERROR | - | - |
+
+Evaluation : 2/2 fichiers livres compilent, 18 methodes, 11 en echec ; **1 bug detecte : B4**
+(1000 EUR a 3 % pendant 73 jours = 6.00, division entiere).
+Precision des bugs signales : **1 vrai / 9 signales**.
+
+## Synthese des essais 8 a 11 (modele 3b, 3 calculateurs)
+
+| Essai | Bugs detectes | Methodes signalees (vrais / total) | Duree |
+|---|---|---|---|
+| 8 | 0 (B4 trouve puis supprime par l'elagage) | - | 4 min 48 s |
+| 9 | B5 | 1 / 2 | 4 min 01 s |
+| 10 | B2, B5 | 2 / 8 | 2 min 44 s |
+| 11 | B4 | 1 / 9 | 7 min 33 s |
+| **Union 9-11** | **B2, B4, B5 (3 / 3 bugs de ces classes)** | | |
+
+Constats :
+
+1. Les 3 bugs des calculateurs (B2, B4, B5) ont tous ete trouves au moins une fois : la chaine
+   complete (contexte, reparations sans IA, boucle, JUGE) fonctionne de bout en bout.
+2. **Forte variance d'un essai a l'autre** (le LLM n'est pas deterministe) : l'evaluation finale doit
+   faire plusieurs lancements et rapporter moyenne et union (etape 6).
+3. **Le JUGE 3b manque de precision** : il accuse trop souvent le code. Piste : un modele plus fort
+   pour le seul role JUGE (reponses tres courtes, donc peu couteux), ou un vote sur plusieurs reponses.
