@@ -1,0 +1,92 @@
+diff -ru buggy/src/main/java/com/demo/banque/service/CalculateurFrais.java fixed/src/main/java/com/demo/banque/service/CalculateurFrais.java
+--- buggy/src/main/java/com/demo/banque/service/CalculateurFrais.java	2026-11-29 19:56:49.665248800 +0100
++++ fixed/src/main/java/com/demo/banque/service/CalculateurFrais.java	2026-11-29 19:56:49.884421200 +0100
+@@ -33,7 +33,7 @@
+             return FRAIS_EPARGNE;
+         }
+         BigDecimal frais = montant.multiply(TAUX_COURANT);
+-        frais = frais.max(FRAIS_MIN_COURANT);
++        frais = frais.max(FRAIS_MIN_COURANT).min(FRAIS_MAX_COURANT);
+         return frais.setScale(2, RoundingMode.HALF_UP);
+     }
+ }
+diff -ru buggy/src/main/java/com/demo/banque/service/CalculateurInterets.java fixed/src/main/java/com/demo/banque/service/CalculateurInterets.java
+--- buggy/src/main/java/com/demo/banque/service/CalculateurInterets.java	2026-11-29 19:56:49.662395000 +0100
++++ fixed/src/main/java/com/demo/banque/service/CalculateurInterets.java	2026-11-29 19:56:49.922147100 +0100
+@@ -34,7 +34,7 @@
+             return BigDecimal.ZERO.setScale(2);
+         }
+         BigDecimal taux = tauxAnnuelPourcent.divide(CENT, MathContext.DECIMAL64);
+-        BigDecimal prorata = BigDecimal.valueOf(jours / 365);
++        BigDecimal prorata = BigDecimal.valueOf(jours).divide(BigDecimal.valueOf(365), MathContext.DECIMAL64);
+         return solde.multiply(taux).multiply(prorata).setScale(2, RoundingMode.HALF_UP);
+     }
+ }
+diff -ru buggy/src/main/java/com/demo/banque/service/CompteService.java fixed/src/main/java/com/demo/banque/service/CompteService.java
+--- buggy/src/main/java/com/demo/banque/service/CompteService.java	2026-11-29 19:56:49.666382200 +0100
++++ fixed/src/main/java/com/demo/banque/service/CompteService.java	2026-11-29 19:56:49.982275100 +0100
+@@ -85,7 +85,7 @@
+     }
+ 
+     public Compte deposer(Long id, BigDecimal montant) {
+-        if (montant == null || montant.signum() < 0) {
++        if (montant == null || montant.signum() <= 0) {
+             throw new OperationInvalideException("Le montant du depot doit etre strictement positif");
+         }
+         Compte compte = consulter(id);
+@@ -103,7 +103,7 @@
+         BigDecimal total = montant.add(frais);
+ 
+         BigDecimal soldeApres = compte.getSolde().subtract(total);
+-        if (soldeApres.compareTo(compte.getDecouvertAutorise().negate()) <= 0) {
++        if (soldeApres.compareTo(compte.getDecouvertAutorise().negate()) < 0) {
+             throw new SoldeInsuffisantException("Solde insuffisant pour retirer " + montant + " (frais " + frais + ")");
+         }
+         compte.debiter(total);
+@@ -113,10 +113,10 @@
+     }
+ 
+     public void virer(Long idSource, Long idDestination, BigDecimal montant) {
+-        if (idSource == idDestination) {
++        if (java.util.Objects.equals(idSource, idDestination)) {
+             throw new OperationInvalideException("Virement vers le meme compte interdit");
+         }
+-        if (montant == null || montant.signum() < 0 || montant.equals(BigDecimal.ZERO)) {
++        if (montant == null || montant.signum() <= 0) {
+             throw new OperationInvalideException("Le montant du virement doit etre strictement positif");
+         }
+         Compte source = consulter(idSource);
+@@ -152,7 +152,7 @@
+             return List.of();
+         }
+         List<Transaction> toutes = transactions.findByCompteIdOrderByIdDesc(id);
+-        return toutes.subList(0, n);
++        return toutes.subList(0, Math.min(n, toutes.size()));
+     }
+ 
+     private void enregistrer(Long compteId, TransactionType type, BigDecimal montant) {
+diff -ru buggy/src/main/java/com/demo/banque/service/ValidateurIban.java fixed/src/main/java/com/demo/banque/service/ValidateurIban.java
+--- buggy/src/main/java/com/demo/banque/service/ValidateurIban.java	2026-11-29 19:56:49.663393200 +0100
++++ fixed/src/main/java/com/demo/banque/service/ValidateurIban.java	2026-11-29 19:56:49.951632200 +0100
+@@ -30,7 +30,7 @@
+             return false;
+         }
+         String normalise = iban.replace(" ", "").toUpperCase();
+-        if (normalise.length() <= LONGUEUR_MIN || normalise.length() > LONGUEUR_MAX) {
++        if (normalise.length() < LONGUEUR_MIN || normalise.length() > LONGUEUR_MAX) {
+             return false;
+         }
+         if (!normalise.matches("[A-Z]{2}[0-9]{2}[A-Z0-9]+")) {
+diff -ru buggy/src/main/java/com/demo/banque/web/GestionErreurs.java fixed/src/main/java/com/demo/banque/web/GestionErreurs.java
+--- buggy/src/main/java/com/demo/banque/web/GestionErreurs.java	2026-11-29 19:56:49.677466700 +0100
++++ fixed/src/main/java/com/demo/banque/web/GestionErreurs.java	2026-11-29 19:56:50.071396800 +0100
+@@ -20,4 +20,9 @@
+     public ProblemDetail soldeInsuffisant(SoldeInsuffisantException e) {
+         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+     }
++
++    @ExceptionHandler(com.demo.banque.exception.CompteIntrouvableException.class)
++    public ProblemDetail introuvable(RuntimeException e) {
++        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
++    }
+ }
