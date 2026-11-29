@@ -170,18 +170,23 @@ public class TestExecutionLoop {
     private static void record(Session session, String method, String methodCode, JudgeVerdict verdict) {
         String spec = session.source.specification().isBlank() ? session.source.content() : session.source.specification();
         String test = session.test.testClassName() + "." + method;
-        boolean codeIsWrong;
+        Optional<String> literal = SpecificationEvidence.literalInSpecification(methodCode, spec);
+        boolean quoted = verdict.codeIsWrong() && SpecificationEvidence.quoteFound(verdict.quote(), spec);
+        boolean codeIsWrong = quoted || literal.isPresent();
         String reason;
-        if (verdict.codeIsWrong()) {
-            codeIsWrong = SpecificationEvidence.quoteFound(verdict.quote(), spec);
+        if (quoted) {
             reason = "\"" + verdict.quote() + "\" - " + verdict.reason();
-            log.info("{}: JUDGE says CODE is wrong, quote {} -> {}", test,
-                    codeIsWrong ? "found in the specification" : "NOT found (rejected)", reason);
+        } else if (literal.isPresent()) {
+            reason = "the specification explicitly cites \"" + literal.get() + "\", used by this test";
         } else {
-            Optional<String> literal = SpecificationEvidence.literalInSpecification(methodCode, spec);
-            codeIsWrong = literal.isPresent();
-            reason = literal.map(l -> "the specification explicitly cites \"" + l + "\", used by this test")
-                    .orElse(verdict.reason());
+            reason = verdict.reason();
+        }
+        if (verdict.codeIsWrong()) {
+            log.info("{}: JUDGE says CODE is wrong, quote {}{} -> {}", test,
+                    quoted ? "found in the specification" : "NOT found",
+                    !quoted && literal.isPresent() ? " but the test uses an example of the specification" : "",
+                    reason);
+        } else {
             log.info("{}: JUDGE says TEST is wrong{} ({})", test,
                     codeIsWrong ? ", OVERRULED: the test uses an example quoted by the specification" : "", reason);
         }

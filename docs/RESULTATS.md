@@ -286,3 +286,22 @@ Le JUGE 3b est **trop accusateur** (bonne detection, mauvaise precision) ; le JU
 (aucun faux positif, mais il rate un bug pourtant ecrit dans la specification). Grace a `to-review/`,
 un test juge `TEST` a tort n'est jamais perdu : il reste disponible pour une relecture humaine.
 Pistes : vote de plusieurs reponses, ou demander au JUGE de citer la phrase exacte de la specification.
+
+## Essai 13 : citation exigee du JUGE (premiere version)
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER 3b, JUGE 7b |
+| Lancement | `qagent-output/banque-demo/20261129-233405` |
+| Duree | 11 min 07 s |
+
+Resultat : `CalculateurFraisTest` et `ValidateurIbanTest` PASSED (methodes en echec retirees, gardees dans
+`to-review/`), `CalculateurInteretsTest` COMPILE_ERROR ; **0 bug detecte**.
+
+Defaut de QAgent mis en evidence : le JUGE 7b a cite la specification mais en suivant la numerotation du prompt
+(`2. "..."` au lieu de `QUOTE: "..."`) ; l'analyseur n'a trouve aucune citation et a rejete les 5 accusations.
+L'une etait juste et designait **B4** : `"interets = solde x (tauxAnnuelPourcent / 100) x (jours / 365)"`.
+
+Corrections : l'analyseur prend le premier texte entre guillemets s'il n'y a pas de ligne `QUOTE:` ; le prompt
+donne un exemple exact du format (sans numerotation) ; la preuve "le test utilise un exemple cite par la
+specification" s'applique aussi quand une accusation CODE est rejetee.

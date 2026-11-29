@@ -49,6 +49,19 @@ class JudgeVerdictTest {
     }
 
     @Test
+    void should_read_a_numbered_quote_without_label_like_the_real_7b_answer() {
+        String answer = """
+                CODE
+                2. "interets = solde x (tauxAnnuelPourcent / 100) x (jours / 365)"
+                3. The code returns 0.00 instead of 6.00.
+                """;
+
+        assertThat(JudgeVerdict.parse(answer)).contains(new JudgeVerdict(true,
+                "interets = solde x (tauxAnnuelPourcent / 100) x (jours / 365)",
+                "3. The code returns 0.00 instead of 6.00."));
+    }
+
+    @Test
     void should_accept_markdown_around_the_quote_label() {
         assertThat(JudgeVerdict.parse("TEST\n**Quote**: `Le resultat est arrondi a 2 decimales`\nwrong rounding"))
                 .contains(new JudgeVerdict(false, "Le resultat est arrondi a 2 decimales", "wrong rounding"));

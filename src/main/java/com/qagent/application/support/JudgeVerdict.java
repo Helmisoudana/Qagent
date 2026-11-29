@@ -22,6 +22,7 @@ public record JudgeVerdict(boolean codeIsWrong, String quote, String reason) {
 
     private static final Pattern WORD = Pattern.compile("\\b(CODE|TEST)\\b");
     private static final Pattern QUOTE = Pattern.compile("(?im)^\\W*QUOTE\\W*:\\s*(.+)$");
+    private static final Pattern QUOTED = Pattern.compile("[\"“]([^\"”\\n]{8,})[\"”]");
 
     public JudgeVerdict(boolean codeIsWrong, String reason) {
         this(codeIsWrong, "", reason);
@@ -38,6 +39,14 @@ public record JudgeVerdict(boolean codeIsWrong, String quote, String reason) {
         if (q.find()) {
             quote = q.group(1).strip().replaceAll("^[\"'`]+|[\"'`]+$", "").strip();
             text = (text.substring(0, q.start()) + text.substring(q.end())).strip();
+        } else {
+            // Sans etiquette QUOTE (ex. ligne numerotee 2. "...") : premier texte entre guillemets.
+            Matcher quoted = QUOTED.matcher(text);
+            if (quoted.find()) {
+                quote = quoted.group(1).strip();
+                text = (text.substring(0, quoted.start()) + text.substring(quoted.end()))
+                        .replaceAll("(?m)^\\s*\\d+[.)]\\s*$", "").strip();
+            }
         }
 
         String[] lines = text.split("\\R", 2);
