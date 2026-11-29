@@ -12,9 +12,11 @@ import com.qagent.infrastructure.adapter.out.ollama.OllamaDtos.Message;
 import com.qagent.infrastructure.config.QAgentProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -58,9 +60,13 @@ public class OllamaAgentAdapter implements LlmAgentPort {
                 Map.of("temperature", agent.temperature(), "num_ctx", agent.numCtx()));
 
         int maxRetries = Math.max(0, properties.ollama().maxRetries());
-        RestClientException last = null;
+        String lastError = "";
+        Exception lastCause = null;
 
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            if (attempt > 0) {
+                sleep(properties.ollama().retryBackoffMillis() * attempt);
+            }
             try {
                 log.debug("Ollama call role={} model={} attempt={}", role, agent.model(), attempt + 1);
                 ChatResponse response = client.post()
@@ -70,18 +76,26 @@ public class OllamaAgentAdapter implements LlmAgentPort {
                         .retrieve()
                         .body(ChatResponse.class);
 
-                if (response == null || response.message() == null || response.message().content() == null) {
-                    throw new QAgentException("Empty response from Ollama (role " + role + ")");
+                if (response != null && response.message() != null
+                        && response.message().content() != null && !response.message().content().isBlank()) {
+                    return response.message().content();
                 }
-                return response.message().content();
+                lastError = "empty response";
+                lastCause = null;
+            } catch (HttpClientErrorException e) {
+                // Erreur 4xx (modele absent, requete invalide) : reessayer ne changera rien.
+                String hint = e.getStatusCode() == HttpStatus.NOT_FOUND
+                        ? " - is the model installed? run: ollama pull " + agent.model() : "";
+                throw new QAgentException("Ollama rejected the request for role " + role
+                        + " (model " + agent.model() + "): " + e.getMessage() + hint, e);
             } catch (RestClientException e) {
-                last = e;
-                log.warn("Ollama call failed (role={}, attempt={}): {}", role, attempt + 1, e.getMessage());
-                sleep(2000L * (attempt + 1));
+                lastError = e.getMessage();
+                lastCause = e;
             }
+            log.warn("Ollama call failed (role={}, attempt={}/{}): {}", role, attempt + 1, maxRetries + 1, lastError);
         }
         throw new QAgentException("Ollama unreachable or failing for role " + role
-                + " (model " + agent.model() + "): " + (last == null ? "" : last.getMessage()), last);
+                + " (model " + agent.model() + ") after " + (maxRetries + 1) + " attempts: " + lastError, lastCause);
     }
 
     private void sleep(long millis) {

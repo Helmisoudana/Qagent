@@ -10,5 +10,10 @@ import java.util.Optional;
 
 public interface SourceCodeReaderPort {
 
-    Optional<SourceUnit> read(Path repositoryPath, String relativePath);
+    /**
+     * Lit et analyse un fichier Java tel qu'il est au commit donne (et non dans le dossier de travail).
+     *
+     * @return vide si le fichier n'existe pas a ce commit
+     */
+    Optional<SourceUnit> read(Path workTree, String commitId, String relativePath);
 }

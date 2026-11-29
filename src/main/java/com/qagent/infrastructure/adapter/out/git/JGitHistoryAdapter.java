@@ -9,6 +9,7 @@ import com.qagent.domain.model.ChangeType;
 import com.qagent.domain.model.ChangedFile;
 import com.qagent.domain.model.CommitInfo;
 import com.qagent.domain.model.GenerationCommand;
+import com.qagent.domain.model.GitHistory;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.LogCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -34,7 +35,7 @@ import java.util.List;
 public class JGitHistoryAdapter implements GitHistoryPort {
 
     @Override
-    public List<CommitInfo> readHistory(GenerationCommand command) {
+    public GitHistory readHistory(GenerationCommand command) {
         FileRepositoryBuilder builder = new FileRepositoryBuilder()
                 .readEnvironment()
                 .findGitDir(command.repositoryPath().toFile());
@@ -47,10 +48,14 @@ public class JGitHistoryAdapter implements GitHistoryPort {
              RevWalk walk = new RevWalk(repo);
              DiffFormatter diff = new DiffFormatter(DisabledOutputStream.INSTANCE)) {
 
+            if (repo.isBare()) {
+                throw new QAgentException("Bare repositories are not supported: " + repo.getDirectory());
+            }
             diff.setRepository(repo);
             diff.setDetectRenames(true);
 
-            ObjectId start = repo.resolve(command.ref());
+            // ^{commit} : un tag annote est resolu vers son commit
+            ObjectId start = repo.resolve(command.ref() + "^{commit}");
             if (start == null) {
                 throw new QAgentException("Unknown git ref: " + command.ref());
             }
@@ -64,7 +69,7 @@ public class JGitHistoryAdapter implements GitHistoryPort {
             for (RevCommit commit : logCommand.call()) {
                 commits.add(toCommitInfo(commit, walk, diff));
             }
-            return commits;
+            return new GitHistory(repo.getWorkTree().toPath(), start.getName(), commits);
         } catch (IOException | GitAPIException e) {
             throw new QAgentException("Unable to read git history: " + e.getMessage(), e);
         }

@@ -15,6 +15,7 @@ import com.qagent.domain.model.CommitInfo;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.GenerationCommand;
 import com.qagent.domain.model.GenerationReport;
+import com.qagent.domain.model.GitHistory;
 import com.qagent.domain.model.OutputContext;
 import com.qagent.domain.model.SourceUnit;
 import com.qagent.domain.service.SourceClassifier;
@@ -70,13 +71,15 @@ public class TestGenerationService implements GenerateTestsUseCase {
         }
 
         Instant now = Instant.now();
-        Path absolute = command.repositoryPath().toAbsolutePath().normalize();
-        String projectName = absolute.getFileName() == null ? "project" : absolute.getFileName().toString();
+        GitHistory history = gitHistory.readHistory(command);
+        Path root = history.workTree().toAbsolutePath().normalize();
+        String projectName = root.getFileName() == null ? "project" : root.getFileName().toString();
         OutputContext context = new OutputContext(projectName, RUN_ID.format(now));
 
-        List<CommitInfo> commits = gitHistory.readHistory(command);
+        List<CommitInfo> commits = history.commits();
         Map<String, List<CommitInfo>> touched = collectTouchedSources(commits);
-        log.info("{} commits analysed, {} source files to process", commits.size(), touched.size());
+        log.info("{} commits analysed at {}, {} source files to process",
+                commits.size(), history.commitId(), touched.size());
 
         List<GeneratedTest> generated = new ArrayList<>();
         List<String> failures = new ArrayList<>();
@@ -84,13 +87,14 @@ public class TestGenerationService implements GenerateTestsUseCase {
 
         for (Map.Entry<String, List<CommitInfo>> entry : touched.entrySet()) {
             String path = entry.getKey();
-            Optional<SourceUnit> maybeSource = sourceReader.read(command.repositoryPath(), path);
-            if (maybeSource.isEmpty() || !SourceClassifier.isTestable(path, maybeSource.get().content())) {
-                continue;
-            }
-            SourceUnit source = maybeSource.get();
-            processed++;
             try {
+                Optional<SourceUnit> maybeSource = sourceReader.read(history.workTree(), history.commitId(), path);
+                if (maybeSource.isEmpty() || !maybeSource.get().testable()) {
+                    log.debug("Skipping {} (absent at {} or nothing to test)", path, history.commitId());
+                    continue;
+                }
+                SourceUnit source = maybeSource.get();
+                processed++;
                 log.info("Generating tests for {}", path);
                 List<GeneratedTest> tests = strategy.generate(source, command.testTypes(), changeContext(entry.getValue()));
                 for (GeneratedTest test : tests) {
@@ -118,7 +122,7 @@ public class TestGenerationService implements GenerateTestsUseCase {
 
         for (CommitInfo commit : commitsNewestFirst) {
             for (ChangedFile file : commit.files()) {
-                if (!SourceFileFilter.isCandidate(file.path())) {
+                if (!SourceFileFilter.isCandidate(file.path()) || SourceClassifier.isIgnoredFile(file.path())) {
                     continue;
                 }
                 if (seen.add(file.path()) && file.changeType() == ChangeType.DELETED) {

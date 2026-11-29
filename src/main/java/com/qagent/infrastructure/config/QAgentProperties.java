@@ -21,7 +21,8 @@ public record QAgentProperties(
             @DefaultValue("http://localhost:11434") String baseUrl,
             @DefaultValue("qwen2.5-coder:7b") String defaultModel,
             @DefaultValue("600") int timeoutSeconds,
-            @DefaultValue("2") int maxRetries) {
+            @DefaultValue("2") int maxRetries,
+            @DefaultValue("2000") long retryBackoffMillis) {
     }
 
     public record Output(@DefaultValue("./qagent-output") String directory) {

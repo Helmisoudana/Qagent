@@ -20,6 +20,8 @@ Projet Spring Boot 3 / Java 17 en **architecture hexagonale** qui :
 mvn spring-boot:run
 ```
 
+Tests de QAgent : `mvn test` (unitaires) ou `mvn verify` (unitaires + integration `*IT`).
+
 Swagger UI : http://localhost:8080/swagger-ui.html
 
 ## Utilisation
@@ -39,7 +41,7 @@ curl -X POST http://localhost:8080/api/v1/qagent/generate \
 
 | Champ | Defaut | Description |
 |---|---|---|
-| `repositoryPath` | (obligatoire) | **Racine** du depot git cible |
+| `repositoryPath` | (obligatoire) | Dossier du depot git cible (la racine du depot est retrouvee automatiquement) |
 | `ref` | `HEAD` | Branche / tag / commit de depart |
 | `maxCommits` | `50` | Nombre max de commits lus |
 | `since` | - | Date ISO-8601, ex. `2026-01-01T00:00:00Z` |
@@ -97,6 +99,11 @@ Regle : `infrastructure -> application -> domain` (jamais l'inverse).
 
 ## Notes
 
+- Le code source est lu **dans le commit resolu a partir de `ref`** (et non dans le dossier de travail) :
+  les modifications locales non commitees sont ignorees.
+- Les fichiers sont analyses avec JavaParser ; seules les classes contenant au moins une methode
+  (hors classe main Spring Boot) sont envoyees aux agents.
+- Si le modele n'est pas installe, QAgent s'arrete tout de suite avec l'indication `ollama pull <modele>`.
 - L'appel est synchrone : selon la taille du projet et le modele, la generation peut etre longue
   (`qagent.ollama.timeout-seconds` regle le timeout par appel).
 - Chaque fichier genere (tests, rapports) porte l'en-tete `Auteur : helmi soudana / QAgent`.
