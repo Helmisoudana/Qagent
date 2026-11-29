@@ -245,3 +245,44 @@ Constats :
    faire plusieurs lancements et rapporter moyenne et union (etape 6).
 3. **Le JUGE 3b manque de precision** : il accuse trop souvent le code. Piste : un modele plus fort
    pour le seul role JUGE (reponses tres courtes, donc peu couteux), ou un vote sur plusieurs reponses.
+
+## Essai 12 : JUGE en 7b (ecrivain et FIXER en 3b)
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER `qwen2.5-coder:3b`, **JUGE `qwen2.5-coder:7b`** |
+| Lancement | `qagent-output/banque-demo/20261129-231431` |
+| Duree | 11 min 00 s (chargement alterne des deux modeles sur un GPU de 4 Go) |
+
+| Test | Statut |
+|---|---|
+| `CalculateurFraisTest` | PASSED (2 methodes retirees, gardees dans `to-review/`) |
+| `CalculateurInteretsTest` | COMPILE_ERROR (variable `expected` inexistante) |
+| `ValidateurIbanTest` | COMPILE_ERROR (deux methodes de meme nom) |
+
+Evaluation : 0 bug detecte (avec ou sans `--with-review`).
+
+Verdicts du JUGE 7b (9 methodes, toutes jugees `TEST`) :
+
+| Methode | Echec | Verdict | Realite |
+|---|---|---|---|
+| 5 methodes de `CalculateurInteretsTest` | `NullPointerException` (classe testee non initialisee) | TEST | correct |
+| 2 methodes de `CalculateurFraisTest` | valeurs attendues fausses (`1.4899...` en double) | TEST | correct |
+| `estValide_validNorwayWithLength` | test mal ecrit | TEST | correct |
+| `estValide_validNorway` | `NO93 8601 1117 947` attendu valide, refuse | TEST | **faux negatif : c'est B5** |
+
+Pour le faux negatif, le JUGE affirme que "la specification ne donne aucun exemple d'IBAN norvegien",
+alors que la specification envoyee contient "15 (Norvege)" et "Exemples valides : ..., NO93 8601 1117 947"
+(verifie) : erreur du modele, pas de QAgent.
+
+## Comparaison du JUGE 3b et du JUGE 7b
+
+| JUGE | Essais | Methodes accusees (CODE) | Vrais bugs parmi elles | Faux positifs | Bugs manques connus |
+|---|---|---|---|---|---|
+| 3b | 9, 10, 11 | 19 | 4 | 15 | - |
+| 7b | 12 | 0 | 0 | 0 | 1 (B5) |
+
+Le JUGE 3b est **trop accusateur** (bonne detection, mauvaise precision) ; le JUGE 7b est **trop prudent**
+(aucun faux positif, mais il rate un bug pourtant ecrit dans la specification). Grace a `to-review/`,
+un test juge `TEST` a tort n'est jamais perdu : il reste disponible pour une relecture humaine.
+Pistes : vote de plusieurs reponses, ou demander au JUGE de citer la phrase exacte de la specification.
