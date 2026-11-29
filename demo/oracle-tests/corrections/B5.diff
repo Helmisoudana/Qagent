@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/banque/service/ValidateurIban.java b/src/main/java/com/demo/banque/service/ValidateurIban.java
+index 5580b41..0c54000 100644
+--- a/src/main/java/com/demo/banque/service/ValidateurIban.java
++++ b/src/main/java/com/demo/banque/service/ValidateurIban.java
+@@ -30,7 +30,7 @@ public class ValidateurIban {
+             return false;
+         }
+         String normalise = iban.replace(" ", "").toUpperCase();
+-        if (normalise.length() <= LONGUEUR_MIN || normalise.length() > LONGUEUR_MAX) {
++        if (normalise.length() < LONGUEUR_MIN || normalise.length() > LONGUEUR_MAX) {
+             return false;
+         }
+         if (!normalise.matches("[A-Z]{2}[0-9]{2}[A-Z0-9]+")) {

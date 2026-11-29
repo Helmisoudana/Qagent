@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/banque/service/CompteService.java b/src/main/java/com/demo/banque/service/CompteService.java
+index 97b8a3a..e63fc85 100644
+--- a/src/main/java/com/demo/banque/service/CompteService.java
++++ b/src/main/java/com/demo/banque/service/CompteService.java
+@@ -152,7 +152,7 @@ public class CompteService {
+             return List.of();
+         }
+         List<Transaction> toutes = transactions.findByCompteIdOrderByIdDesc(id);
+-        return toutes.subList(0, n);
++        return toutes.subList(0, Math.min(n, toutes.size()));
+     }
+ 
+     private void enregistrer(Long compteId, TransactionType type, BigDecimal montant) {

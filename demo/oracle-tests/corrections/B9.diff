@@ -1,0 +1,14 @@
+diff --git a/src/main/java/com/demo/banque/web/GestionErreurs.java b/src/main/java/com/demo/banque/web/GestionErreurs.java
+index 4c9f0a3..51fab42 100644
+--- a/src/main/java/com/demo/banque/web/GestionErreurs.java
++++ b/src/main/java/com/demo/banque/web/GestionErreurs.java
+@@ -20,4 +20,9 @@ public class GestionErreurs {
+     public ProblemDetail soldeInsuffisant(SoldeInsuffisantException e) {
+         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+     }
++
++    @ExceptionHandler(com.demo.banque.exception.CompteIntrouvableException.class)
++    public ProblemDetail introuvable(RuntimeException e) {
++        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
++    }
+ }

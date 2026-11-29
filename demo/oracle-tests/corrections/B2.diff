@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/banque/service/CalculateurFrais.java b/src/main/java/com/demo/banque/service/CalculateurFrais.java
+index 25aff16..96ee76d 100644
+--- a/src/main/java/com/demo/banque/service/CalculateurFrais.java
++++ b/src/main/java/com/demo/banque/service/CalculateurFrais.java
+@@ -33,7 +33,7 @@ public class CalculateurFrais {
+             return FRAIS_EPARGNE;
+         }
+         BigDecimal frais = montant.multiply(TAUX_COURANT);
+-        frais = frais.max(FRAIS_MIN_COURANT);
++        frais = frais.max(FRAIS_MIN_COURANT).min(FRAIS_MAX_COURANT);
+         return frais.setScale(2, RoundingMode.HALF_UP);
+     }
+ }

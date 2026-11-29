@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/banque/service/CompteService.java b/src/main/java/com/demo/banque/service/CompteService.java
+index 97b8a3a..4cb1623 100644
+--- a/src/main/java/com/demo/banque/service/CompteService.java
++++ b/src/main/java/com/demo/banque/service/CompteService.java
+@@ -85,7 +85,7 @@ public class CompteService {
+     }
+ 
+     public Compte deposer(Long id, BigDecimal montant) {
+-        if (montant == null || montant.signum() < 0) {
++        if (montant == null || montant.signum() <= 0) {
+             throw new OperationInvalideException("Le montant du depot doit etre strictement positif");
+         }
+         Compte compte = consulter(id);

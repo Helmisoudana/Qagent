@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/banque/service/CalculateurInterets.java b/src/main/java/com/demo/banque/service/CalculateurInterets.java
+index 84c6052..babe4e6 100644
+--- a/src/main/java/com/demo/banque/service/CalculateurInterets.java
++++ b/src/main/java/com/demo/banque/service/CalculateurInterets.java
+@@ -34,7 +34,7 @@ public class CalculateurInterets {
+             return BigDecimal.ZERO.setScale(2);
+         }
+         BigDecimal taux = tauxAnnuelPourcent.divide(CENT, MathContext.DECIMAL64);
+-        BigDecimal prorata = BigDecimal.valueOf(jours / 365);
++        BigDecimal prorata = BigDecimal.valueOf(jours).divide(BigDecimal.valueOf(365), MathContext.DECIMAL64);
+         return solde.multiply(taux).multiply(prorata).setScale(2, RoundingMode.HALF_UP);
+     }
+ }

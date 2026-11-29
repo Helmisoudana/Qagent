@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/banque/service/CompteService.java b/src/main/java/com/demo/banque/service/CompteService.java
+index 97b8a3a..b5b8cc4 100644
+--- a/src/main/java/com/demo/banque/service/CompteService.java
++++ b/src/main/java/com/demo/banque/service/CompteService.java
+@@ -116,7 +116,7 @@ public class CompteService {
+         if (idSource == idDestination) {
+             throw new OperationInvalideException("Virement vers le meme compte interdit");
+         }
+-        if (montant == null || montant.signum() < 0 || montant.equals(BigDecimal.ZERO)) {
++        if (montant == null || montant.signum() <= 0) {
+             throw new OperationInvalideException("Le montant du virement doit etre strictement positif");
+         }
+         Compte source = consulter(idSource);

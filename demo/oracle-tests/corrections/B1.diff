@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/banque/service/CompteService.java b/src/main/java/com/demo/banque/service/CompteService.java
+index 97b8a3a..05dbc1b 100644
+--- a/src/main/java/com/demo/banque/service/CompteService.java
++++ b/src/main/java/com/demo/banque/service/CompteService.java
+@@ -103,7 +103,7 @@ public class CompteService {
+         BigDecimal total = montant.add(frais);
+ 
+         BigDecimal soldeApres = compte.getSolde().subtract(total);
+-        if (soldeApres.compareTo(compte.getDecouvertAutorise().negate()) <= 0) {
++        if (soldeApres.compareTo(compte.getDecouvertAutorise().negate()) < 0) {
+             throw new SoldeInsuffisantException("Solde insuffisant pour retirer " + montant + " (frais " + frais + ")");
+         }
+         compte.debiter(total);

@@ -25,6 +25,9 @@ Niveaux : 3 faciles, 4 moyens, 2 difficiles.
 - `oracle-tests/` : 9 tests (un par bug). Sur la version buggee, les 9 echouent ; sur la version corrigee, les 9 passent (verifie).
 - `oracle-tests/corrections.diff` : toutes les corrections. Depuis la racine du projet cible :
   `git apply -p1 chemin/vers/corrections.diff`
+- `oracle-tests/corrections/B1.diff` ... `B9.diff` : une correction par bug (`git apply Bi.diff`).
+- `scripts/evaluer.py` applique automatiquement la methode ci-dessous :
+  `python scripts/evaluer.py qagent-output/<projet>/<lancement>`
 
 ## Mesurer si QAgent a trouve un bug Bi
 
