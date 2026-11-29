@@ -81,3 +81,33 @@ Constats :
    a un effet immediat.
 2. Les 3 faux positifs illustrent le **probleme de l'oracle** : il faut distinguer un test faux
    (a corriger) d'un vrai bug (a signaler). C'est le role de l'agent FIXER (etapes 3 et 5).
+
+## Essais 3 a 6 : boucle executer -> corriger (etapes 2 et 3)
+
+Classes : `CalculateurFrais` (essais 3-4), puis les 3 calculateurs (essais 5-6). Mode SINGLE, tests unitaires.
+
+| Essai | Modele | Changement teste | Duree | Resultat |
+|---|---|---|---|---|
+| 3 | `qwen2.5-coder:7b` | boucle FIXER (sans contexte) | ~18 min / classe (interrompu) | 3 corrections, toujours `COMPILE_ERROR` |
+| 3 bis | `qwen2.5-coder:3b` | idem | 3 min 11 s | `COMPILE_ERROR` : mock d'un enum, methode `getType()` inventee |
+| 4 | `qwen2.5-coder:3b` | + signatures des dependances | 3 min 05 s | **compile** ; 23/25 cas passent ; 2 cas faux (minimum de 1,00 EUR ignore) non corriges |
+| 5 | `qwen2.5-coder:3b` | + elagage, 3 classes | 9 min | 3 x `COMPILE_ERROR` : fichiers **coupes** a 2048 tokens |
+| 6 | `qwen2.5-coder:3b` | + taille imposee, 3072 tokens | 5 min 24 s | 3 x `COMPILE_ERROR` (voir ci-dessous) |
+
+Erreurs de l'essai 6 :
+
+- `CalculateurFraisTest` : constantes `FRAIS_MIN_COURANT`... utilisees sans le prefixe `CalculateurFrais.`
+  (une correction triviale que le FIXER 3b n'a pas faite : "no change").
+- `CalculateurInteretsTest` : 231 lignes malgre la consigne "moins de 150", coupe a 3072 tokens.
+- `ValidateurIbanTest` : code de remplissage invente (`mockCollaborator.someMethod()`).
+
+Constats :
+
+1. Le **contexte des dependances** est decisif : sans lui le test ne compile jamais (essai 3 bis),
+   avec lui il compile et 23 cas sur 25 passent (essai 4).
+2. Le modele **3b est le facteur limitant** : il ignore les consignes de taille, invente du code
+   de remplissage et son FIXER ne corrige pas des erreurs simples. Il est rapide (~30 s par appel)
+   mais pas assez fiable ; le 7b ecrit de meilleurs tests (essai 2) mais coute ~4 min par appel
+   sur un GPU de 4 Go.
+3. Beaucoup d'erreurs restantes sont **mecaniques** (import manquant, prefixe de classe manquant) :
+   elles pourraient etre corrigees sans IA, avant d'appeler le FIXER.
