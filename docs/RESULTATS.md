@@ -111,3 +111,36 @@ Constats :
    sur un GPU de 4 Go.
 3. Beaucoup d'erreurs restantes sont **mecaniques** (import manquant, prefixe de classe manquant) :
    elles pourraient etre corrigees sans IA, avant d'appeler le FIXER.
+
+## Essai 7 : modele 7b sur une classe (boucle complete)
+
+`CalculateurFrais`, `qwen2.5-coder:7b`, 10 min 36 s : `COMPILE_ERROR` apres 3 corrections.
+Le test etait juste mais il manquait deux imports (`BigDecimal`, `CompteType`) que meme le FIXER 7b
+n'a pas ajoutes. Avec ces deux imports ajoutes a la main : compile, 2 tests passent, 3 cas faux
+(`@CsvSource` avec un nom de classe d'exception). Motivation directe des reparations sans IA.
+
+## Essai 8 : reparations sans IA (option A)
+
+| Parametre | Valeur |
+|---|---|
+| Modele | `qwen2.5-coder:3b` (profil `dev`) |
+| Classes | les 3 calculateurs, SINGLE, unitaires |
+| Lancement | `qagent-output/banque-demo/20261129-223038` |
+| Duree | 4 min 48 s |
+
+| Test | Statut | Reparations sans IA | Corrections FIXER | Methodes retirees |
+|---|---|---|---|---|
+| `CalculateurFraisTest` | **PASSED** | 2 (`CalculateurFrais.FRAIS_MIN_COURANT`, `FRAIS_MAX_COURANT`) | 1 | 4 |
+| `CalculateurInteretsTest` | **PASSED** | 0 | 2 | 5 |
+| `ValidateurIbanTest` | **PASSED** | 0 | 2 | 1 |
+
+Evaluation (`evaluer.py`) : 3/3 fichiers compilent, 10 methodes de test passent, **0 bug detecte sur 9**.
+
+**Constat majeur (probleme de l'oracle)** : parmi les methodes retirees, `interets_shouldCalculateCorrectly`
+echouait avec `expected: <6.00> but was: <0.00>`. C'est exactement l'exemple de la Javadoc
+(1000 EUR a 3 % pendant 73 jours = 6.00) et exactement le **bug B4** (division entiere `jours / 365`).
+Le test avait trouve le bug, mais le FIXER 3b ne l'a pas classe `BUG` : l'elagage l'a supprime.
+
+Conclusion : supprimer automatiquement un test en echec est dangereux. Un test qui echoue et que l'IA
+ne sait pas expliquer doit etre **conserve pour revue**, pas supprime ; et le verdict BUG / TEST_ERROR
+merite une etape dediee, plus simple pour un petit modele (etape 5).
