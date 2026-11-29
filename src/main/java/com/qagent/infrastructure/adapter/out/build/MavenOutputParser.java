@@ -4,9 +4,9 @@
 package com.qagent.infrastructure.adapter.out.build;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 final class MavenOutputParser {
 
     private static final Pattern ERROR_AT = Pattern.compile("\\[ERROR\\]\\s+(.+?\\.java):\\[(\\d+),(\\d+)\\]\\s*(.*)");
-    private static final Pattern DETAIL = Pattern.compile("\\[ERROR\\]\\s+(symbol|location|required|found|reason)\\s*:\\s*(.*)");
+    private static final Pattern DETAIL = Pattern.compile("^(?:\\[ERROR\\])?\\s+(symbol|location|required|found|reason)\\s*:\\s*(.*)");
     private static final int MAX_LINES = 40;
 
     private MavenOutputParser() {
@@ -36,7 +36,9 @@ final class MavenOutputParser {
     static String compileErrors(String output, String testRelativePath, String testContent) {
         String suffix = testRelativePath.replace('\\', '/');
         String[] code = testContent == null ? new String[0] : testContent.split("\\R", -1);
-        Set<String> errors = new LinkedHashSet<>();
+        // Maven affiche chaque erreur deux fois (sortie du compilateur puis resume) : une seule par ligne et message,
+        // en gardant la version la plus detaillee.
+        Map<String, String> errors = new LinkedHashMap<>();
         List<String> raw = new ArrayList<>();
 
         String[] lines = output.split("\\R");
@@ -61,12 +63,14 @@ final class MavenOutputParser {
                 }
                 error.append('\n').append("  ").append(d.group(1)).append(": ").append(d.group(2).trim());
             }
-            errors.add(error.toString());
+            String key = lineNumber + ":" + m.group(4).trim();
+            String detailed = error.toString();
+            errors.merge(key, detailed, (old, neu) -> neu.length() > old.length() ? neu : old);
         }
         if (errors.isEmpty()) {
             return String.join("\n", raw);
         }
-        return String.join("\n", errors.stream().limit(MAX_LINES / 2).toList());
+        return String.join("\n", errors.values().stream().limit(MAX_LINES / 2).toList());
     }
 
     /** Nom de methode sans parametres ni indice : "should_x(BigDecimal)[2]" -> "should_x". */

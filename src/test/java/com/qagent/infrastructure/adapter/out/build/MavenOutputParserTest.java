@@ -23,8 +23,6 @@ class MavenOutputParserTest {
     private static final String OUTPUT = """
             [ERROR] COMPILATION ERROR :
             [ERROR] /C:/tmp/ws/src/test/java/com/demo/banque/service/CalculateurFraisTest.java:[4,9] cannot find symbol
-            [ERROR]   symbol:   class CompteType
-            [ERROR]   location: class com.demo.banque.service.CalculateurFraisTest
             [ERROR] /C:/tmp/ws/src/test/java/com/demo/banque/service/OtherTest.java:[1,1] unrelated
             [ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:testCompile: Compilation failure
             [ERROR] /C:/tmp/ws/src/test/java/com/demo/banque/service/CalculateurFraisTest.java:[4,9] cannot find symbol

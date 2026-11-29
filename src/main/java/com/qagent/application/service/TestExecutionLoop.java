@@ -60,6 +60,9 @@ public class TestExecutionLoop {
             TestRunResult result = runner.run(workspace, test);
             log.info("{} attempt {}: {} ({} tests, failing {})", test.testClassName(), fixes + 1,
                     result.outcome(), result.testsRun(), result.failingTests());
+            if (!result.feedback().isBlank()) {
+                log.debug("{} feedback:\n{}", test.testClassName(), result.feedback());
+            }
 
             if (result.outcome() == RunOutcome.PASSED) {
                 return test.withExecution(TestStatus.PASSED, fixes, List.of(), "", agents);

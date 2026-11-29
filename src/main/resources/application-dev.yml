@@ -5,8 +5,8 @@
 qagent:
   default-mode: SINGLE
   ollama:
-    # qwen2.5-coder:3b est preferable (specialise code) : ollama pull qwen2.5-coder:3b
-    default-model: qwen2.5:3b
+    # Specialise code, 1.9 Go : tient entierement sur un GPU de 4 Go (~30 s par appel)
+    default-model: qwen2.5-coder:3b
     timeout-seconds: 180
     max-retries: 1
     retry-backoff-millis: 500
