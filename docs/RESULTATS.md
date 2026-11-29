@@ -365,3 +365,42 @@ Precision des bugs signales : **1 vrai / 1 signale, 0 faux positif**.
 
 La verification sans IA (citation exacte, exemples de la specification) rend le JUGE **fiable quand il accuse**.
 Sa limite restante est le **rappel** : il manque encore des bugs (B2 ici), qui restent recuperables dans `to-review/`.
+
+## Essai 16 : etape 4, couverture (JaCoCo) et mutation (PIT)
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER 3b, JUGE 7b |
+| Lancement | `qagent-output/banque-demo/20261130-002740` |
+| Duree | 16 min 29 s (dont JaCoCo, PIT et un tour d'amelioration par classe) |
+
+| Test | Statut | Lignes | Branches | Score de mutation (avant -> apres le tour) |
+|---|---|---|---|---|
+| `CalculateurFraisTest` | PASSED | 100 % | 100 % | 5/6 -> **6/6 (100 %)** |
+| `CalculateurInteretsTest` | PASSED | 100 % | 90 % | 2/11 -> **8/11 (73 %)** |
+| `ValidateurIbanTest` | PASSED | 94 % | 86 % | 7/14 -> **11/14 (79 %)** |
+
+**Le tour sur les mutants survivants fonctionne** : il a ete garde pour les 3 classes et a fait passer
+le total de 14/31 a **25/31 mutants tues (45 % -> 81 %)**.
+
+Evaluation : 3/3 fichiers livres, 22 methodes, toutes vertes sur la version buggee : **0 bug detecte** par les
+tests livres ; **B4** detecte par une methode retiree (gardee dans `to-review/`).
+
+### Constat majeur : la mutation mesure la fidelite au code actuel, pas la conformite a la specification
+
+Des tests valides "passent sur le code tel qu'il est", bugs compris : un score de mutation eleve montre que
+les tests figent bien le comportement actuel, pas qu'il est juste. Deux illustrations :
+
+1. `CalculateurFrais` : **100 % de mutants tues mais B2 non detecte.** Le bug est un oubli (le plafond n'est
+   pas code) : il n'y a aucune ligne a muter. C'est la limite connue de l'analyse de mutation face aux
+   **fautes par omission**.
+2. **Les mutants survivants pointent sur les bugs** :
+
+| Classe | Mutant survivant | Bug a cet endroit |
+|---|---|---|
+| `ValidateurIban` | ligne 33, "changed conditional boundary" (`<=` -> `<`) | **B5** : ce mutant **est la correction** du bug |
+| `CalculateurInterets` | ligne 37, "Replaced integer division with multiplication" | **B4** (`jours / 365`) |
+
+Un test conforme a la specification ne peut pas tuer ces mutants tant qu'il doit passer sur le code bugge :
+un mutant qui survit malgre des tests forts est donc un **indice de bug**. Piste (perspective) : soumettre les
+mutants survivants au JUGE ("la version mutee respecte-t-elle mieux la specification ?") pour localiser les bugs.
