@@ -182,3 +182,29 @@ Constats :
 3. Le 3b "mocke" encore des objets valeur (`@Mock CompteType`, `@Mock BigDecimal` + `when(x).thenReturn(...)`)
    malgre la consigne : les erreurs Mockito sont bien reconnues comme venant du test (pas de JUGE),
    mais le FIXER 3b ne sait pas les corriger.
+
+## Essai 10 : regle "pas de mock sur les objets valeur"
+
+| Parametre | Valeur |
+|---|---|
+| Modele | `qwen2.5-coder:3b` (profil `dev`) |
+| Classes | les 3 calculateurs, SINGLE, unitaires |
+| Lancement | `qagent-output/banque-demo/20261129-225440` |
+| Duree | **2 min 44 s** |
+
+| Test | Statut | Corrections sans IA | Methodes signalees comme bug |
+|---|---|---|---|
+| `CalculateurFraisTest` | SUSPECTED_BUG | `@Mock CompteType` retire, `when(compteType)` -> affectation, 2 constantes prefixees | `fraisRetrait_nominal` |
+| `CalculateurInteretsTest` | SUSPECTED_BUG | - | 6 methodes |
+| `ValidateurIbanTest` | SUSPECTED_BUG | import `ExtendWith` | `true_when_valid_with_different_pays` |
+
+Evaluation : 3/3 fichiers compilent, 24 methodes, 8 en echec sur la version buggee,
+**2 bugs detectes sur 9 : B2 (plafond des frais) et B5 (IBAN de 15 caracteres)**.
+Avec `--with-review` : 4/4 fichiers, 2 bugs (les methodes retirees n'en revelaient pas d'autre).
+
+Precision des bugs signales (par methode) : **2 vrais / 8 signales**.
+Les 6 faux positifs de `CalculateurInteretsTest` ont tous la meme cause : le modele a "mocke" la classe
+testee elle-meme (`@Mock CalculateurInterets`), donc chaque appel renvoie `null`
+(`expected: <6.00> but was: <null>`) ; le JUGE, qui ne voit que la specification, a accuse le code.
+Correction ajoutee (sans IA) : `@Mock` sur la classe testee -> `@InjectMocks`, suppression des
+`when(classeTestee.methode(...))`, ajout de `@ExtendWith(MockitoExtension.class)` si besoin.

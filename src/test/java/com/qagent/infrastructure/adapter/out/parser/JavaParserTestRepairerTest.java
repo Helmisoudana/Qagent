@@ -178,6 +178,42 @@ class JavaParserTestRepairerTest {
     }
 
     @Test
+    void should_test_the_real_class_instead_of_a_mock_of_it() {
+        SourceUnit interets = new SourceUnit("src/main/java/com/demo/banque/service/CalculateurInterets.java",
+                "com.demo.banque.service", "CalculateurInterets", "package com.demo.banque.service; public class CalculateurInterets {}",
+                SourceKind.COMPONENT, true);
+        String test = """
+                package com.demo.banque.service;
+                import org.junit.jupiter.api.Test;
+                import org.mockito.Mock;
+                class CalculateurInteretsTest {
+                    @Mock
+                    private CalculateurInterets calculateurInterets;
+
+                    @Test
+                    void nominal() {
+                        when(calculateurInterets.interets(solde, taux, 73)).thenReturn(expected);
+                        BigDecimal result = calculateurInterets.interets(solde, taux, 73);
+                        assertEquals(expected, result);
+                    }
+                }
+                """;
+
+        Repair repair = repairer.normalize(test, interets).orElseThrow();
+
+        assertThat(repair.code())
+                .contains("@InjectMocks")
+                .doesNotContain("@Mock\n")
+                .doesNotContain("when(calculateurInterets")
+                .contains("BigDecimal result = calculateurInterets.interets(solde, taux, 73);")
+                .contains("@ExtendWith(MockitoExtension.class)")
+                .contains("import org.mockito.InjectMocks;")
+                .contains("import org.mockito.junit.jupiter.MockitoExtension;")
+                .contains("import org.junit.jupiter.api.extension.ExtendWith;");
+        assertThat(repair.repairs()).contains("removed stubbing of the class under test");
+    }
+
+    @Test
     void should_leave_valid_mockito_usage_unchanged() {
         String test = """
                 package p;

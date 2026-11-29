@@ -187,6 +187,48 @@ public class JavaParserTestRepairer implements TestRepairPort {
             }
         }
 
+        // 1 bis. @Mock sur la classe testee : on teste alors un mock et non le vrai code -> @InjectMocks.
+        Set<String> classUnderTest = new LinkedHashSet<>();
+        for (FieldDeclaration field : cu.findAll(FieldDeclaration.class)) {
+            Optional<AnnotationExpr> mock = field.getAnnotationByName("Mock");
+            if (mock.isPresent() && field.getElementType().asString().equals(source.className())) {
+                mock.get().remove();
+                if (field.getAnnotationByName("InjectMocks").isEmpty()) {
+                    field.addMarkerAnnotation("InjectMocks");
+                }
+                field.getVariables().forEach(v -> classUnderTest.add(v.getNameAsString()));
+                repairs.add("@Mock " + source.className() + " -> @InjectMocks (real class under test)");
+            }
+        }
+        if (!classUnderTest.isEmpty()) {
+            // Simuler une methode de la classe testee n'a pas de sens : la ligne when(...) est supprimee.
+            for (MethodCallExpr stub : cu.findAll(MethodCallExpr.class,
+                    c -> c.getNameAsString().startsWith("then") && c.getScope().isPresent())) {
+                Optional<MethodCallExpr> when = stub.getScope().filter(Expression::isMethodCallExpr)
+                        .map(Expression::asMethodCallExpr)
+                        .filter(c -> c.getNameAsString().equals("when") && c.getArguments().size() == 1)
+                        .filter(c -> c.getArgument(0).isMethodCallExpr());
+                Optional<String> target = when.flatMap(c -> c.getArgument(0).asMethodCallExpr().getScope())
+                        .filter(Expression::isNameExpr).map(e -> e.asNameExpr().getNameAsString());
+                Optional<ExpressionStmt> statement = stub.findAncestor(ExpressionStmt.class)
+                        .filter(s -> s.getExpression() == stub);
+                if (target.isPresent() && classUnderTest.contains(target.get()) && statement.isPresent()) {
+                    statement.get().remove();
+                    repairs.add("removed stubbing of the class under test");
+                }
+            }
+            addIfMissing(cu, "org.mockito.InjectMocks");
+            boolean initialized = testCode.contains("MockitoExtension") || testCode.contains("openMocks")
+                    || testCode.contains("initMocks");
+            if (!initialized) {
+                cu.getTypes().stream().findFirst().ifPresent(t -> t.addSingleMemberAnnotation("ExtendWith",
+                        StaticJavaParser.parseExpression("MockitoExtension.class")));
+                addIfMissing(cu, "org.junit.jupiter.api.extension.ExtendWith");
+                addIfMissing(cu, "org.mockito.junit.jupiter.MockitoExtension");
+                repairs.add("@ExtendWith(MockitoExtension.class)");
+            }
+        }
+
         // 2. when(variable).thenReturn(v) : ce n'est pas un appel de methode, on affecte la valeur.
         Set<String> assigned = new LinkedHashSet<>();
         for (MethodCallExpr thenReturn : cu.findAll(MethodCallExpr.class, c -> c.getNameAsString().equals("thenReturn"))) {
@@ -283,6 +325,12 @@ public class JavaParserTestRepairer implements TestRepairPort {
         List<NameExpr> uses = cu.findAll(NameExpr.class, n -> n.getNameAsString().equals(name));
         uses.forEach(n -> n.replace(new FieldAccessExpr(new NameExpr(className), name)));
         return !uses.isEmpty();
+    }
+
+    private static void addIfMissing(CompilationUnit cu, String fqn) {
+        if (!imported(cu, fqn, false)) {
+            cu.addImport(fqn);
+        }
     }
 
     private static boolean imported(CompilationUnit cu, String name, boolean isStatic) {
