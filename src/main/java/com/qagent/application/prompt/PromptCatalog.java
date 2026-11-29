@@ -4,6 +4,9 @@
 package com.qagent.application.prompt;
 
 import com.qagent.domain.model.AgentRole;
+import com.qagent.domain.model.GeneratedTest;
+import com.qagent.domain.model.RunOutcome;
+import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.SourceKind;
 import com.qagent.domain.model.SourceUnit;
 import com.qagent.domain.model.TestType;
@@ -52,7 +55,63 @@ public final class PromptCatalog {
                     (JUnit 5, Mockito, AssertJ, no Spring context) or Spring Boot integration tests.
                     You answer with ONE complete Java file inside a single ```java block and nothing else.
                     """ + HEADER_RULE;
+            case FIXER -> """
+                    You are a senior Java test engineer. You repair a JUnit 5 test class using the real output
+                    of the Java compiler or of the test run.
+                    The SPECIFICATION of the class under test is its Javadoc and comments: it is the reference.
+                    Rules:
+                    - Fix every compile error: missing imports, wrong types, wrong names, duplicated method names.
+                    - Fix tests that are technically wrong: bad JUnit, Mockito or AssertJ usage, mocking the class
+                      under test, wrong parameterized test arguments, unnecessary stubbings.
+                    - Fix an assertion only if it contradicts the specification.
+                    - NEVER change an assertion that matches the specification just to make it pass. If the code
+                      under test behaves differently from its specification, that is a BUG IN THE CODE:
+                      keep the assertion unchanged and report it.
+                    Answer format:
+                    1. If some tests failed at runtime, start with a section:
+                       VERDICT
+                       - <testMethodName>: BUG - <short reason>
+                       - <testMethodName>: TEST_ERROR - <short reason>
+                       with one line per failing test method.
+                    2. Then ONE complete Java file inside a single ```java block.
+                    """ + HEADER_RULE;
         };
+    }
+
+    public static String fixPrompt(SourceUnit source, GeneratedTest test, TestRunResult result,
+                                   int attempt, int maxAttempts) {
+        String problem = result.outcome() == RunOutcome.COMPILE_ERROR
+                ? "The test class does NOT compile. Compiler errors:"
+                : "The test class compiles but these tests FAIL (" + String.join(", ", result.failingTests())
+                + "). For each failing test, decide BUG (the code violates its specification) or TEST_ERROR"
+                + " (the test is wrong). Test output:";
+        return """
+                Repair attempt %d of %d for the %s test class %s (package %s).
+                Keep the class name %s and the package %s.
+
+                %s
+                ```
+                %s
+                ```
+
+                Class under test (its Javadoc is the specification):
+                ```java
+                %s
+                ```
+
+                Current test code:
+                ```java
+                %s
+                ```
+                """.formatted(
+                attempt, maxAttempts,
+                test.type().name().toLowerCase(),
+                test.testClassName(), test.packageName(),
+                test.testClassName(), test.packageName(),
+                problem,
+                result.feedback(),
+                source.content(),
+                test.content());
     }
 
     public static String analysisPrompt(SourceUnit source, String changeContext) {

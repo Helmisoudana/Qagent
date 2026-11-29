@@ -1,0 +1,216 @@
+/*
+ * Auteur : helmi soudana / QAgent
+ */
+package com.qagent.application.service;
+
+import com.qagent.application.port.out.LlmAgentPort;
+import com.qagent.application.port.out.TestRunnerPort;
+import com.qagent.domain.exception.QAgentException;
+import com.qagent.domain.model.AgentRole;
+import com.qagent.domain.model.GeneratedTest;
+import com.qagent.domain.model.RunOutcome;
+import com.qagent.domain.model.SourceKind;
+import com.qagent.domain.model.SourceUnit;
+import com.qagent.domain.model.SuspectedBug;
+import com.qagent.domain.model.TestRunResult;
+import com.qagent.domain.model.TestStatus;
+import com.qagent.domain.model.TestType;
+import com.qagent.domain.model.TestWorkspace;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TestExecutionLoopTest {
+
+    private static final TestWorkspace WS = new TestWorkspace(Path.of("ws"), "abc");
+    private static final SourceUnit SOURCE = new SourceUnit("src/main/java/com/x/Fees.java", "com.x", "Fees",
+            "/** Fees are capped at 5.00. */ class Fees {}", SourceKind.OTHER, true);
+
+    @Mock LlmAgentPort llm;
+    @Mock TestRunnerPort runner;
+
+    private TestExecutionLoop loop;
+    private GeneratedTest initial;
+
+    @BeforeEach
+    void setUp() {
+        loop = new TestExecutionLoop(llm, runner, 3);
+        initial = GeneratedTest.of(SOURCE, TestType.UNIT, "class FeesTest { v1 }", List.of(AgentRole.GENERALIST));
+    }
+
+    private static TestRunResult passed() {
+        return new TestRunResult(RunOutcome.PASSED, 3, List.of(), "", 10);
+    }
+
+    private static TestRunResult compileError(String message) {
+        return new TestRunResult(RunOutcome.COMPILE_ERROR, 0, List.of(), message, 10);
+    }
+
+    private static TestRunResult failing(String... methods) {
+        return new TestRunResult(RunOutcome.TESTS_FAILED, 3, List.of(methods), "expected 5.00 but was 10.00", 10);
+    }
+
+    private static String fixer(String verdict, String code) {
+        return verdict + "\n```java\n" + code + "\n```";
+    }
+
+    @Test
+    void should_pass_without_calling_the_fixer_when_test_passes_first_time() {
+        when(runner.run(WS, initial)).thenReturn(passed());
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.fixAttempts()).isZero();
+        assertThat(result.agents()).containsExactly(AgentRole.GENERALIST);
+        verify(llm, never()).chat(any(), anyString(), anyString());
+    }
+
+    @Test
+    void should_send_compiler_errors_to_fixer_and_pass_after_fix() {
+        when(runner.run(eq(WS), any())).thenReturn(compileError("Line 3: cannot find symbol CompteType"), passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString()))
+                .thenReturn(fixer("", "import x.CompteType;\nclass FeesTest { v2 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.fixAttempts()).isEqualTo(1);
+        assertThat(result.content()).contains("v2");
+        assertThat(result.agents()).containsExactly(AgentRole.GENERALIST, AgentRole.FIXER);
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(llm).chat(eq(AgentRole.FIXER), anyString(), prompt.capture());
+        assertThat(prompt.getValue()).contains("does NOT compile").contains("cannot find symbol CompteType")
+                .contains("Fees are capped at 5.00");
+    }
+
+    @Test
+    void should_report_suspected_bug_when_fixer_keeps_an_assertion_that_matches_the_specification() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_cap_fees"), failing("should_cap_fees"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer(
+                "VERDICT\n- should_cap_fees: BUG - fees are not capped at 5.00", "class FeesTest { v1 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.SUSPECTED_BUG);
+        assertThat(result.suspectedBugs()).containsExactly(new SuspectedBug("should_cap_fees", "fees are not capped at 5.00"));
+        assertThat(result.lastError()).contains("expected 5.00");
+        verify(runner, times(2)).run(eq(WS), any());
+    }
+
+    @Test
+    void should_fix_wrong_tests_and_keep_bug_revealing_ones() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_cap_fees", "should_reject_null"),
+                failing("should_cap_fees"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("""
+                VERDICT
+                - should_cap_fees: BUG - not capped
+                - should_reject_null: TEST_ERROR - "null" is not converted to null""", "class FeesTest { v2 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.SUSPECTED_BUG);
+        assertThat(result.suspectedBugs()).extracting(SuspectedBug::testMethod).containsExactly("should_cap_fees");
+        assertThat(result.content()).contains("v2");
+    }
+
+    @Test
+    void should_stop_with_compile_error_after_max_fix_attempts() {
+        when(runner.run(eq(WS), any())).thenReturn(compileError("boom"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("", "class FeesTest { still broken }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.COMPILE_ERROR);
+        assertThat(result.fixAttempts()).isEqualTo(3);
+        assertThat(result.lastError()).isEqualTo("boom");
+        verify(runner, times(4)).run(eq(WS), any());
+    }
+
+    @Test
+    void should_be_failed_when_tests_still_fail_without_bug_verdict() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_x"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer(
+                "VERDICT\n- should_x: TEST_ERROR - wrong expectation", "class FeesTest { v2 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.FAILED);
+        assertThat(result.suspectedBugs()).isEmpty();
+    }
+
+    @Test
+    void should_drop_a_bug_verdict_when_fixer_later_says_test_error() {
+        when(runner.run(eq(WS), any())).thenReturn(failing("should_x"), failing("should_x", "should_y"),
+                failing("should_x"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(
+                fixer("VERDICT\n- should_x: BUG - first opinion", "class FeesTest { v2 }"),
+                fixer("VERDICT\n- should_x: TEST_ERROR - actually wrong\n- should_y: TEST_ERROR - typo", "class FeesTest { v3 }"),
+                fixer("", "class FeesTest { v4 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.FAILED);
+        assertThat(result.suspectedBugs()).isEmpty();
+    }
+
+    @Test
+    void should_not_treat_no_executed_test_as_a_bug() {
+        TestRunResult noTests = new TestRunResult(RunOutcome.TESTS_FAILED, 0, List.of(), "No test was executed", 10);
+        when(runner.run(eq(WS), any())).thenReturn(noTests, passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("", "class FeesTest { @Test v2 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.fixAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    void should_mark_not_run_without_fixing_when_tooling_fails() {
+        when(runner.run(WS, initial)).thenReturn(new TestRunResult(RunOutcome.ERROR, 0, List.of(), "Timeout", 10));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.NOT_RUN);
+        assertThat(result.lastError()).isEqualTo("Timeout");
+        verify(llm, never()).chat(any(), anyString(), anyString());
+    }
+
+    @Test
+    void should_give_up_with_current_status_when_fixer_is_unavailable() {
+        when(runner.run(WS, initial)).thenReturn(compileError("boom"));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenThrow(new QAgentException("Ollama down"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.COMPILE_ERROR);
+        assertThat(result.fixAttempts()).isZero();
+    }
+
+    @Test
+    void should_keep_previous_code_when_fixer_answer_contains_no_class() {
+        when(runner.run(eq(WS), any())).thenReturn(compileError("boom"), passed());
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn("Sorry, I cannot help.");
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.content()).contains("v1");
+    }
+}

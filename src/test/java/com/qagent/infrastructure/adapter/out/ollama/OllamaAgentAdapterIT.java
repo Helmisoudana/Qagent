@@ -51,7 +51,8 @@ class OllamaAgentAdapterIT {
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         QAgentProperties properties = new QAgentProperties(AgentMode.SINGLE,
                 new QAgentProperties.Ollama(url, "test-model", 5, 2, 1, 4096),
-                new QAgentProperties.Output("./qagent-output"), Map.of());
+                new QAgentProperties.Output("./qagent-output"),
+                new QAgentProperties.Execution(false, 0, 60, null, null), Map.of());
         adapter = new OllamaAgentAdapter(properties, RestClient.builder());
     }
 

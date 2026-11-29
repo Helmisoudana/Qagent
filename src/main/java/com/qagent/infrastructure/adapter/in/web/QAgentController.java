@@ -52,7 +52,8 @@ public class QAgentController {
                 request.since(),
                 mode,
                 types,
-                request.include());
+                request.include(),
+                request.execute() != null ? request.execute() : properties.execution().enabled());
 
         return GenerateResponse.from(generateTests.generate(command));
     }

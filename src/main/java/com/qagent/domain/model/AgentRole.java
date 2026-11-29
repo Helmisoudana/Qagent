@@ -8,5 +8,7 @@ public enum AgentRole {
     UNIT_TEST_WRITER,
     INTEGRATION_TEST_WRITER,
     REVIEWER,
-    GENERALIST
+    GENERALIST,
+    /** Corrige un test a partir des erreurs de compilation ou d'execution. */
+    FIXER
 }

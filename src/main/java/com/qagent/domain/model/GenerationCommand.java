@@ -10,6 +10,7 @@ import java.util.Set;
 
 /**
  * @param includePatterns motifs glob limitant les fichiers traites (vide = tous les fichiers modifies)
+ * @param execute         compiler, executer et corriger les tests generes
  */
 public record GenerationCommand(
         Path repositoryPath,
@@ -18,7 +19,8 @@ public record GenerationCommand(
         Instant since,
         AgentMode mode,
         Set<TestType> testTypes,
-        List<String> includePatterns) {
+        List<String> includePatterns,
+        boolean execute) {
 
     public GenerationCommand {
         includePatterns = includePatterns == null ? List.of() : List.copyOf(includePatterns);

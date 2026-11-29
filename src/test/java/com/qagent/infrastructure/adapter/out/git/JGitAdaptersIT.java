@@ -115,7 +115,7 @@ class JGitAdaptersIT {
     }
 
     private GenerationCommand command(Path path, String ref) {
-        return new GenerationCommand(path, ref, 50, null, AgentMode.SINGLE, Set.of(TestType.UNIT), List.of());
+        return new GenerationCommand(path, ref, 50, null, AgentMode.SINGLE, Set.of(TestType.UNIT), List.of(), false);
     }
 
     private static String service(String body) {

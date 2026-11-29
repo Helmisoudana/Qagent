@@ -9,6 +9,8 @@ import com.qagent.domain.exception.QAgentException;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.GenerationReport;
 import com.qagent.domain.model.OutputContext;
+import com.qagent.domain.model.SuspectedBug;
+import com.qagent.domain.model.TestStatus;
 import com.qagent.infrastructure.config.QAgentProperties;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +18,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +27,10 @@ import java.util.Map;
  * Structure produite :
  * <pre>
  * {output}/{projet}/{runId}/
- *   unit/src/test/java/{package}/XxxTest.java
+ *   unit/src/test/java/{package}/XxxTest.java              tests valides (ou non executes)
  *   integration/src/test/java/{package}/XxxIT.java
+ *   suspected-bugs/{unit|integration}/src/test/java/...    tests qui revelent un bug probable du code
+ *   rejected/{unit|integration}/src/test/java/...          tests non corriges (+ fichier .error.txt)
  *   report/qagent-report.json
  *   report/qagent-report.md
  * </pre>
@@ -48,13 +53,14 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
 
     @Override
     public Path writeTest(OutputContext context, GeneratedTest test) {
-        Path target = runDirectory(context)
-                .resolve(test.type().folder())
-                .resolve("src/test/java")
-                .resolve(test.relativePath());
+        Path target = runDirectory(context).resolve(test.outputFile());
         try {
             Files.createDirectories(target.getParent());
             Files.writeString(target, test.content(), StandardCharsets.UTF_8);
+            if (!test.lastError().isBlank()) {
+                Files.writeString(target.resolveSibling(target.getFileName() + ".error.txt"),
+                        test.lastError(), StandardCharsets.UTF_8);
+            }
             return target;
         } catch (IOException e) {
             throw new QAgentException("Unable to write " + target + ": " + e.getMessage(), e);
@@ -72,8 +78,11 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
                 m.put("source", t.sourcePath());
                 m.put("type", t.type().name());
                 m.put("testClass", t.testClassName());
-                m.put("file", t.type().folder() + "/src/test/java/" + t.relativePath());
+                m.put("status", t.status().name());
+                m.put("fixAttempts", t.fixAttempts());
+                m.put("file", t.outputFile());
                 m.put("agents", t.agents().stream().map(Enum::name).toList());
+                m.put("suspectedBugs", t.suspectedBugs());
                 return m;
             }).toList();
 
@@ -85,6 +94,7 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
             json.put("commitsAnalyzed", report.commitsAnalyzed());
             json.put("sourcesAnalyzed", report.sourcesAnalyzed());
             json.put("testsGenerated", report.tests().size());
+            json.put("byStatus", countByStatus(report));
             json.put("tests", tests);
             json.put("failures", report.failures());
 
@@ -99,6 +109,12 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
         return root.resolve(context.projectName()).resolve(context.runId());
     }
 
+    private static Map<TestStatus, Long> countByStatus(GenerationReport report) {
+        Map<TestStatus, Long> counts = new EnumMap<>(TestStatus.class);
+        report.tests().forEach(t -> counts.merge(t.status(), 1L, Long::sum));
+        return counts;
+    }
+
     private String markdown(GenerationReport r) {
         StringBuilder sb = new StringBuilder();
         sb.append("<!-- Auteur : helmi soudana / QAgent -->\n");
@@ -107,14 +123,28 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
         sb.append("- Mode: ").append(r.mode()).append('\n');
         sb.append("- Commits analysed: ").append(r.commitsAnalyzed()).append('\n');
         sb.append("- Source files processed: ").append(r.sourcesAnalyzed()).append('\n');
-        sb.append("- Tests generated: ").append(r.tests().size()).append("\n\n");
-        sb.append("| Source | Type | Test file | Agents |\n|---|---|---|---|\n");
+        sb.append("- Tests generated: ").append(r.tests().size()).append('\n');
+        countByStatus(r).forEach((status, n) -> sb.append("  - ").append(status).append(": ").append(n).append('\n'));
+        sb.append('\n');
+        sb.append("| Source | Type | Status | Fixes | Test file | Agents |\n|---|---|---|---|---|---|\n");
         for (GeneratedTest t : r.tests()) {
             sb.append("| ").append(t.sourcePath())
                     .append(" | ").append(t.type())
-                    .append(" | ").append(t.type().folder()).append("/src/test/java/").append(t.relativePath())
+                    .append(" | ").append(t.status())
+                    .append(" | ").append(t.fixAttempts())
+                    .append(" | ").append(t.outputFile())
                     .append(" | ").append(String.join(" > ", t.agents().stream().map(Enum::name).toList()))
                     .append(" |\n");
+        }
+        List<GeneratedTest> withBugs = r.tests().stream().filter(t -> !t.suspectedBugs().isEmpty()).toList();
+        if (!withBugs.isEmpty()) {
+            sb.append("\n## Suspected bugs\n\n");
+            for (GeneratedTest t : withBugs) {
+                for (SuspectedBug bug : t.suspectedBugs()) {
+                    sb.append("- `").append(t.sourceClass()).append("` - test `").append(t.testClassName())
+                            .append('.').append(bug.testMethod()).append("`: ").append(bug.reason()).append('\n');
+                }
+            }
         }
         if (!r.failures().isEmpty()) {
             sb.append("\n## Failures\n\n");

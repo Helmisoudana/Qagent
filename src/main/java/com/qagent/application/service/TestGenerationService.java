@@ -7,6 +7,7 @@ import com.qagent.application.port.in.GenerateTestsUseCase;
 import com.qagent.application.port.out.GitHistoryPort;
 import com.qagent.application.port.out.SourceCodeReaderPort;
 import com.qagent.application.port.out.TestOutputPort;
+import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.service.strategy.TestGenerationStrategy;
 import com.qagent.domain.model.AgentMode;
 import com.qagent.domain.model.ChangeType;
@@ -18,6 +19,7 @@ import com.qagent.domain.model.GenerationReport;
 import com.qagent.domain.model.GitHistory;
 import com.qagent.domain.model.OutputContext;
 import com.qagent.domain.model.SourceUnit;
+import com.qagent.domain.model.TestWorkspace;
 import com.qagent.domain.service.SourceClassifier;
 import com.qagent.domain.service.SourceFileFilter;
 import org.slf4j.Logger;
@@ -38,7 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Orchestre : historique git -> lecture du code -> agents Ollama -> ecriture des tests. */
+/** Orchestre : historique git -> lecture du code -> agents Ollama -> execution et correction -> ecriture. */
 public class TestGenerationService implements GenerateTestsUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(TestGenerationService.class);
@@ -48,15 +50,21 @@ public class TestGenerationService implements GenerateTestsUseCase {
     private final GitHistoryPort gitHistory;
     private final SourceCodeReaderPort sourceReader;
     private final TestOutputPort output;
+    private final TestRunnerPort runner;
+    private final TestExecutionLoop executionLoop;
     private final Map<AgentMode, TestGenerationStrategy> strategies = new EnumMap<>(AgentMode.class);
 
     public TestGenerationService(GitHistoryPort gitHistory,
                                  SourceCodeReaderPort sourceReader,
                                  TestOutputPort output,
-                                 List<TestGenerationStrategy> strategyList) {
+                                 List<TestGenerationStrategy> strategyList,
+                                 TestRunnerPort runner,
+                                 TestExecutionLoop executionLoop) {
         this.gitHistory = gitHistory;
         this.sourceReader = sourceReader;
         this.output = output;
+        this.runner = runner;
+        this.executionLoop = executionLoop;
         strategyList.forEach(s -> strategies.put(s.mode(), s));
     }
 
@@ -84,27 +92,35 @@ public class TestGenerationService implements GenerateTestsUseCase {
         List<GeneratedTest> generated = new ArrayList<>();
         List<String> failures = new ArrayList<>();
         int processed = 0;
+        Workspace workspace = new Workspace(command.execute(), history, failures);
 
-        for (Map.Entry<String, List<CommitInfo>> entry : touched.entrySet()) {
-            String path = entry.getKey();
-            try {
-                Optional<SourceUnit> maybeSource = sourceReader.read(history.workTree(), history.commitId(), path);
-                if (maybeSource.isEmpty() || !maybeSource.get().testable()) {
-                    log.debug("Skipping {} (absent at {} or nothing to test)", path, history.commitId());
-                    continue;
+        try {
+            for (Map.Entry<String, List<CommitInfo>> entry : touched.entrySet()) {
+                String path = entry.getKey();
+                try {
+                    Optional<SourceUnit> maybeSource = sourceReader.read(history.workTree(), history.commitId(), path);
+                    if (maybeSource.isEmpty() || !maybeSource.get().testable()) {
+                        log.debug("Skipping {} (absent at {} or nothing to test)", path, history.commitId());
+                        continue;
+                    }
+                    SourceUnit source = maybeSource.get();
+                    processed++;
+                    log.info("Generating tests for {}", path);
+                    List<GeneratedTest> tests = strategy.generate(source, command.testTypes(), changeContext(entry.getValue()));
+                    for (GeneratedTest test : tests) {
+                        GeneratedTest checked = workspace.get()
+                                .map(ws -> executionLoop.validate(ws, source, test))
+                                .orElse(test);
+                        output.writeTest(context, checked);
+                        generated.add(checked);
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("Generation failed for {}: {}", path, e.getMessage());
+                    failures.add(path + " : " + e.getMessage());
                 }
-                SourceUnit source = maybeSource.get();
-                processed++;
-                log.info("Generating tests for {}", path);
-                List<GeneratedTest> tests = strategy.generate(source, command.testTypes(), changeContext(entry.getValue()));
-                for (GeneratedTest test : tests) {
-                    output.writeTest(context, test);
-                    generated.add(test);
-                }
-            } catch (RuntimeException e) {
-                log.warn("Generation failed for {}: {}", path, e.getMessage());
-                failures.add(path + " : " + e.getMessage());
             }
+        } finally {
+            workspace.release();
         }
 
         GenerationReport report = new GenerationReport(
@@ -137,6 +153,40 @@ public class TestGenerationService implements GenerateTestsUseCase {
             }
         }
         return touched;
+    }
+
+    /** Copie isolee du projet, creee au premier test a executer et partagee par tous les tests. */
+    private final class Workspace {
+        private final boolean enabled;
+        private final GitHistory history;
+        private final List<String> failures;
+        private TestWorkspace workspace;
+        private boolean attempted;
+
+        Workspace(boolean enabled, GitHistory history, List<String> failures) {
+            this.enabled = enabled;
+            this.history = history;
+            this.failures = failures;
+        }
+
+        Optional<TestWorkspace> get() {
+            if (enabled && !attempted) {
+                attempted = true;
+                try {
+                    workspace = runner.prepare(history.workTree(), history.commitId());
+                } catch (RuntimeException e) {
+                    log.warn("Test execution disabled: {}", e.getMessage());
+                    failures.add("execution : " + e.getMessage() + " (tests generated but not run)");
+                }
+            }
+            return Optional.ofNullable(workspace);
+        }
+
+        void release() {
+            if (workspace != null) {
+                runner.release(workspace);
+            }
+        }
     }
 
     private String changeContext(List<CommitInfo> commits) {

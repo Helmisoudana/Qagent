@@ -19,5 +19,6 @@ public record GenerateRequest(
         AgentMode mode,
         Boolean generateUnit,
         Boolean generateIntegration,
-        List<String> include) {
+        List<String> include,
+        Boolean execute) {
 }

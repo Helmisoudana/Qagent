@@ -15,6 +15,7 @@ public record QAgentProperties(
         @DefaultValue("MULTI") AgentMode defaultMode,
         @DefaultValue Ollama ollama,
         @DefaultValue Output output,
+        @DefaultValue Execution execution,
         Map<AgentRole, Agent> agents) {
 
     public record Ollama(
@@ -28,6 +29,20 @@ public record QAgentProperties(
     }
 
     public record Output(@DefaultValue("./qagent-output") String directory) {
+    }
+
+    /**
+     * Boucle executer -> corriger.
+     *
+     * @param mavenCommand       commande Maven a utiliser (par defaut : mvnw du projet, sinon mvn du PATH)
+     * @param workspaceDirectory dossier des copies isolees (par defaut : dossier temporaire du systeme)
+     */
+    public record Execution(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("3") int maxFixAttempts,
+            @DefaultValue("300") int timeoutSeconds,
+            String mavenCommand,
+            String workspaceDirectory) {
     }
 
     public record Agent(

@@ -22,6 +22,15 @@ qagent:
   output:
     directory: ./qagent-output
 
+  # Boucle executer -> corriger : chaque test est compile et execute dans une copie isolee du projet
+  # (Maven requis). Desactivable par requete avec "execute": false.
+  execution:
+    enabled: true
+    max-fix-attempts: 3
+    timeout-seconds: 300
+    # maven-command: C:/outils/maven/bin/mvn.cmd   (par defaut : mvnw du projet, sinon mvn du PATH)
+    # workspace-directory: ./qagent-workspaces      (par defaut : dossier temporaire du systeme)
+
   # Reglages par role. Sans "model", le role utilise ollama.default-model.
   # On peut donner un modele different a un role, ex. reviewer: { model: qwen2.5-coder:14b }.
   # Le champ system-prompt est optionnel : il remplace le prompt systeme interne du role.
@@ -40,6 +49,9 @@ qagent:
       num-ctx: 8192
     generalist:
       temperature: 0.2
+      num-ctx: 8192
+    fixer:
+      temperature: 0.1
       num-ctx: 8192
 
 springdoc:

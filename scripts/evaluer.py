@@ -43,9 +43,14 @@ def log(msg):
     print(f"[evaluer] {msg}", flush=True)
 
 
+# Tests livres par QAgent : valides (unit, integration) et revelant un bug (suspected-bugs).
+# Les tests rejetes (rejected/) ne sont pas evalues.
+DELIVERED = ("unit", "integration", "suspected-bugs/unit", "suspected-bugs/integration")
+
+
 def copy_generated_tests(run_dir: Path, project: Path):
     copied = []
-    for folder in ("unit", "integration"):
+    for folder in DELIVERED:
         src_root = run_dir / folder / "src" / "test" / "java"
         if not src_root.is_dir():
             continue

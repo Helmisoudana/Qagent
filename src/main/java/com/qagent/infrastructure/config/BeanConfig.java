@@ -8,6 +8,8 @@ import com.qagent.application.port.out.GitHistoryPort;
 import com.qagent.application.port.out.LlmAgentPort;
 import com.qagent.application.port.out.SourceCodeReaderPort;
 import com.qagent.application.port.out.TestOutputPort;
+import com.qagent.application.port.out.TestRunnerPort;
+import com.qagent.application.service.TestExecutionLoop;
 import com.qagent.application.service.TestGenerationService;
 import com.qagent.application.service.strategy.MultiAgentStrategy;
 import com.qagent.application.service.strategy.SingleAgentStrategy;
@@ -34,10 +36,17 @@ public class BeanConfig {
     }
 
     @Bean
+    public TestExecutionLoop testExecutionLoop(LlmAgentPort llm, TestRunnerPort runner, QAgentProperties properties) {
+        return new TestExecutionLoop(llm, runner, properties.execution().maxFixAttempts());
+    }
+
+    @Bean
     public GenerateTestsUseCase generateTestsUseCase(GitHistoryPort gitHistory,
                                                      SourceCodeReaderPort sourceReader,
                                                      TestOutputPort output,
-                                                     List<TestGenerationStrategy> strategies) {
-        return new TestGenerationService(gitHistory, sourceReader, output, strategies);
+                                                     List<TestGenerationStrategy> strategies,
+                                                     TestRunnerPort runner,
+                                                     TestExecutionLoop executionLoop) {
+        return new TestGenerationService(gitHistory, sourceReader, output, strategies, runner, executionLoop);
     }
 }

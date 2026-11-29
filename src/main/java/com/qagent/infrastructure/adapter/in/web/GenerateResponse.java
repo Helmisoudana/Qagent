@@ -5,6 +5,7 @@ package com.qagent.infrastructure.adapter.in.web;
 
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.GenerationReport;
+import com.qagent.domain.model.SuspectedBug;
 
 import java.time.Instant;
 import java.util.List;
@@ -21,15 +22,19 @@ public record GenerateResponse(
         List<TestSummary> tests,
         List<String> failures) {
 
-    public record TestSummary(String source, String type, String testClass, String file, List<String> agents) {
+    public record TestSummary(String source, String type, String testClass, String status, int fixAttempts,
+                              String file, List<String> agents, List<SuspectedBug> suspectedBugs) {
 
         static TestSummary from(GeneratedTest t) {
             return new TestSummary(
                     t.sourcePath(),
                     t.type().name(),
                     t.testClassName(),
-                    t.type().folder() + "/src/test/java/" + t.relativePath(),
-                    t.agents().stream().map(Enum::name).toList());
+                    t.status().name(),
+                    t.fixAttempts(),
+                    t.outputFile(),
+                    t.agents().stream().map(Enum::name).toList(),
+                    t.suspectedBugs());
         }
     }
 
