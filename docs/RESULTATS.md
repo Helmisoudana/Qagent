@@ -325,3 +325,43 @@ Deux defauts mis en evidence :
 2. La preuve "le test utilise un exemple de la specification" ne voyait pas l'exemple norvegien car il etait
    dans une ligne de `@CsvSource` (`"NO93 8601 1117 947, true"`). Correction : comparaison cellule par cellule.
    Limite connue : la preuve ne verifie pas que le test attend la meme chose que la specification pour cet exemple.
+
+## Essai 15 : format neutre et exemples dans les @CsvSource
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER 3b, JUGE 7b |
+| Lancement | `qagent-output/banque-demo/20261130-000204` |
+| Duree | 10 min 00 s |
+
+| Test | Statut | Bug signale |
+|---|---|---|
+| `CalculateurFraisTest` | PASSED (4 methodes retirees, gardees dans `to-review/`) | - |
+| `CalculateurInteretsTest` | COMPILE_ERROR | - |
+| `ValidateurIbanTest` | **SUSPECTED_BUG** | `estValide_validIbanWithSpacesAndCase` |
+
+| Evaluation | Bugs detectes |
+|---|---|
+| Tests livres | **B5** |
+| Avec `to-review/` | **B2, B5** |
+
+Precision des bugs signales : **1 vrai / 1 signale, 0 faux positif**.
+
+- B5 : le JUGE 7b a dit `TEST`, mais le verdict a ete **renverse sans IA** car le test utilise les exemples
+  de la specification (ligne de `@CsvSource`). Le message cite l'exemple francais (premier exemple trouve dans
+  la methode) alors que le cas en echec est l'exemple norvegien : limite du message, pas de la decision.
+- B2 : le test `fraisRetrait_nominal` (1000 EUR -> 5,00 EUR) revelait le bug, mais le JUGE 7b l'a juge `TEST`
+  ("incorrect according to the specification", alors que c'est exactement le plafond). Le test n'est pas perdu :
+  il est dans `to-review/`. Une valeur numerique (5.00 contre "5,00 EUR") n'est pas reconnue par la preuve
+  par l'exemple, qui ne compare que des chaines.
+
+## Bilan du JUGE
+
+| Configuration | Essais | Bugs signales | Vrais | Faux positifs |
+|---|---|---|---|---|
+| JUGE 3b, sans citation | 9-11 | 19 | 4 | 15 |
+| JUGE 7b, sans citation | 12 | 0 | 0 | 0 |
+| JUGE 7b + citation verifiee + exemples de la specification | 15 | 1 | 1 | **0** |
+
+La verification sans IA (citation exacte, exemples de la specification) rend le JUGE **fiable quand il accuse**.
+Sa limite restante est le **rappel** : il manque encore des bugs (B2 ici), qui restent recuperables dans `to-review/`.
