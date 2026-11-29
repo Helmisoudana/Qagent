@@ -37,6 +37,8 @@ qagent:
     enabled: true
     mutation-enabled: true
     max-mutation-rounds: 1
+    # Localisation des bugs : mutants survivants compares a la specification par le LOCALISATEUR
+    max-localized-mutants: 5
     timeout-seconds: 600
 
   # Reglages par role. Sans "model", le role utilise ollama.default-model.
@@ -63,6 +65,10 @@ qagent:
       num-ctx: 8192
     # Repond CODE ou TEST pour chaque test en echec : une reponse tres courte suffit
     judge:
+      temperature: 0.0
+      num-ctx: 8192
+      max-tokens: 300
+    localizer:
       temperature: 0.0
       num-ctx: 8192
       max-tokens: 300

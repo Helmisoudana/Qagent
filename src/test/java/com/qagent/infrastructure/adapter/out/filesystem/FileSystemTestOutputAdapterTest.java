@@ -48,7 +48,7 @@ class FileSystemTestOutputAdapterTest {
                 new QAgentProperties.Ollama("http://x", "m", 5, 0, 1, 100),
                 new QAgentProperties.Output(out.toString()),
                 new QAgentProperties.Execution(false, 0, 60, null, null),
-                new QAgentProperties.Quality(false, false, 0, 600, "0.8.12", "1.17.0", "1.2.1"), Map.of());
+                new QAgentProperties.Quality(false, false, 0, 0, 600, "0.8.12", "1.17.0", "1.2.1"), Map.of());
         adapter = new FileSystemTestOutputAdapter(properties, new ObjectMapper());
         run = out.resolve("demo/run1");
     }

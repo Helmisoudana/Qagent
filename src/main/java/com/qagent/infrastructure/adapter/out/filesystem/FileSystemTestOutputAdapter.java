@@ -6,6 +6,7 @@ package com.qagent.infrastructure.adapter.out.filesystem;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qagent.application.port.out.TestOutputPort;
 import com.qagent.domain.exception.QAgentException;
+import com.qagent.domain.model.BugLocation;
 import com.qagent.domain.model.CoverageResult;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.GenerationReport;
@@ -136,6 +137,7 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
             m.put("mutationBefore", Map.of("killed", q.initialMutation().killed(), "total", q.initialMutation().total()));
             m.put("mutationRounds", q.rounds());
             m.put("survivors", mu.survivors());
+            m.put("bugLocations", q.bugLocations());
         }
         return m;
     }
@@ -196,6 +198,20 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
                 for (SuspectedBug bug : t.suspectedBugs()) {
                     sb.append("- `").append(t.sourceClass()).append("` - test `").append(t.testClassName())
                             .append('.').append(bug.testMethod()).append("`: ").append(bug.reason()).append('\n');
+                }
+            }
+        }
+        List<GeneratedTest> located = r.tests().stream().filter(t -> !t.quality().bugLocations().isEmpty()).toList();
+        if (!located.isEmpty()) {
+            sb.append("\n## Suspected bug locations (surviving mutants checked against the specification)\n\n");
+            sb.append("| Class | Line | Current code | Code that follows the specification | Specification |\n");
+            sb.append("|---|---|---|---|---|\n");
+            for (GeneratedTest t : located) {
+                for (BugLocation b : t.quality().bugLocations()) {
+                    sb.append("| `").append(t.sourceClass()).append('.').append(b.method()).append("()` | ")
+                            .append(b.line()).append(" | `").append(b.original().replace("|", "\\|"))
+                            .append("` | `").append(b.suggested().replace("|", "\\|")).append("` | ")
+                            .append(b.quote().replace("|", "/")).append(" |\n");
                 }
             }
         }

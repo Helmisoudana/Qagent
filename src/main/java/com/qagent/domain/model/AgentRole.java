@@ -12,5 +12,7 @@ public enum AgentRole {
     /** Corrige un test a partir des erreurs de compilation ou d'execution. */
     FIXER,
     /** Decide, pour un test en echec, si c'est le code (bug) ou le test qui a tort, d'apres la specification seule. */
-    JUDGE
+    JUDGE,
+    /** Compare une ligne de code et sa version mutee a la specification pour localiser un bug. */
+    LOCALIZER
 }

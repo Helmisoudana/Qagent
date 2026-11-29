@@ -86,6 +86,21 @@ public final class PromptCatalog {
                     2. Then ONE complete Java file inside a single ```java block. Keep it short: under 150 lines;
                        remove redundant cases rather than adding new ones.
                     """ + HEADER_RULE;
+            case LOCALIZER -> """
+                    You are a strict reviewer. You compare one line of code with a slightly modified version of it
+                    (a "mutant"), using ONLY the specification (Javadoc and comments) of the class.
+                    - MUTANT: the modified line follows the specification and the original line does not:
+                      the original line is a bug.
+                    - ORIGINAL: the original line follows the specification and the modified line does not.
+                    - SAME: the specification does not decide between them.
+                    Answer in exactly three lines, in this format (no numbering, no markdown):
+                    <MUTANT or ORIGINAL or SAME>
+                    QUOTE: "<sentence copied from the specification>"
+                    <one short sentence about THIS line>
+
+                    The QUOTE is the sentence of the specification that decides, copied EXACTLY, word for word:
+                    it is checked automatically and an invented or paraphrased quote makes your answer invalid.
+                    """;
             case JUDGE -> """
                     You are a strict judge. A unit test fails. You decide who is wrong, using ONLY the
                     specification (Javadoc and comments) of the class under test. The implementation is hidden on
@@ -137,6 +152,34 @@ public final class PromptCatalog {
                 ```
                 """.formatted(list, test.testClassName(), test.packageName(), SIZE_RULE, source.content(),
                 dependenciesSection(source), test.content());
+    }
+
+    /** Question au LOCALISATEUR : la ligne originale ou la ligne mutee respecte-t-elle la specification ? */
+    public static String localizePrompt(SourceUnit source, SurvivingMutant mutant, String original, String mutated) {
+        String spec = source.specification().isBlank() ? source.content() : source.specification();
+        String[] lines = source.content().split("\\R", -1);
+        StringBuilder context = new StringBuilder();
+        for (int i = Math.max(1, mutant.line() - 3); i <= Math.min(lines.length, mutant.line() + 3); i++) {
+            context.append(i == mutant.line() ? ">> " : "   ").append(i).append(": ").append(lines[i - 1]).append('\n');
+        }
+        return """
+                Specification of %s:
+                ```java
+                %s
+                ```
+
+                Code around line %d of method %s() (the line marked >> is the one that changes):
+                ```java
+                %s```
+
+                Original line %d:
+                    %s
+                Mutant line %d (%s):
+                    %s
+
+                According to the specification only, which line is correct: MUTANT, ORIGINAL or SAME?
+                """.formatted(source.className(), spec, mutant.line(), mutant.method(), context,
+                mutant.line(), original.strip(), mutant.line(), mutant.description(), mutated.strip());
     }
 
     /** Question courte au JUGE pour un seul test en echec. */

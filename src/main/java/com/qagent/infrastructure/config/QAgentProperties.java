@@ -54,6 +54,8 @@ public record QAgentProperties(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("true") boolean mutationEnabled,
             @DefaultValue("1") int maxMutationRounds,
+            // Mutants survivants soumis au LOCALISATEUR pour localiser les bugs (0 = desactive)
+            @DefaultValue("5") int maxLocalizedMutants,
             @DefaultValue("600") int timeoutSeconds,
             @DefaultValue("0.8.12") String jacocoVersion,
             @DefaultValue("1.17.0") String pitestVersion,

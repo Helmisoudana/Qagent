@@ -50,7 +50,7 @@ public class BeanConfig {
                                    QAgentProperties properties) {
         QAgentProperties.Quality quality = properties.quality();
         return new QualityLoop(llm, analyzer, executionLoop, quality.enabled(), quality.mutationEnabled(),
-                quality.maxMutationRounds());
+                quality.maxMutationRounds(), quality.maxLocalizedMutants());
     }
 
     @Bean

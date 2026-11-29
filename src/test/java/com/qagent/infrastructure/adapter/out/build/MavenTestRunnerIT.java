@@ -196,7 +196,7 @@ class MavenTestRunnerIT {
         return new QAgentProperties(AgentMode.SINGLE,
                 new QAgentProperties.Ollama("http://localhost:11434", "m", 5, 0, 1, 100),
                 new QAgentProperties.Output("out"), execution,
-                new QAgentProperties.Quality(false, false, 0, 600, "0.8.12", "1.17.0", "1.2.1"), Map.of());
+                new QAgentProperties.Quality(false, false, 0, 0, 600, "0.8.12", "1.17.0", "1.2.1"), Map.of());
     }
 
     private static boolean mavenAvailable() {

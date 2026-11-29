@@ -16,6 +16,8 @@ qagent:
   agents:
     judge:
       model: qwen2.5-coder:7b
+    localizer:
+      model: qwen2.5-coder:7b
 
 logging:
   level:

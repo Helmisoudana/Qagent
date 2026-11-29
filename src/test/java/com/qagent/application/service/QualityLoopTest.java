@@ -159,6 +159,57 @@ class QualityLoopTest {
     }
 
     @Test
+    void should_localize_a_bug_when_the_surviving_mutant_follows_the_specification() {
+        SourceUnit iban = new SourceUnit("src/main/java/x/ValidateurIban.java", "x", "ValidateurIban",
+                "class ValidateurIban {\n  boolean estValide(String s) {\n    if (s.length() <= 15) {\n      return false;\n    }\n  }\n}",
+                SourceKind.OTHER, true, "", "/** Longueur comprise entre 15 (Norvege) et 34 caracteres inclus. */");
+        SurvivingMutant boundary = new SurvivingMutant("estValide", 3, "org.pitest.ConditionalsBoundaryMutator",
+                "changed conditional boundary", "SURVIVED");
+        SurvivingMutant notCovered = new SurvivingMutant("estValide", 4, "org.pitest.BooleanFalseReturnValsMutator",
+                "replaced boolean return with true", "NO_COVERAGE");
+        GeneratedTest ibanTest = GeneratedTest.of(iban, TestType.UNIT, "class ValidateurIbanTest {}", List.of())
+                .withExecution(TestStatus.PASSED, 0, List.of(), "", List.of());
+        when(analyzer.coverage(WS, ibanTest, iban)).thenReturn(COVERAGE);
+        when(analyzer.mutation(WS, ibanTest, iban)).thenReturn(new MutationResult(3, 5, List.of(boundary, notCovered)));
+        when(llm.chat(eq(AgentRole.UNIT_TEST_WRITER), anyString(), anyString())).thenReturn("no code");
+        when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString())).thenReturn(
+                "MUTANT\nQUOTE: \"Longueur comprise entre 15 (Norvege) et 34 caracteres inclus.\"\n15 must be accepted.");
+
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 1, 5)
+                .measureAndImprove(WS, iban, ibanTest);
+
+        assertThat(result.quality().bugLocations()).singleElement().satisfies(b -> {
+            assertThat(b.line()).isEqualTo(3);
+            assertThat(b.original()).isEqualTo("if (s.length() <= 15) {");
+            assertThat(b.suggested()).isEqualTo("if (s.length() < 15) {");
+            assertThat(b.quote()).contains("15 (Norvege)");
+        });
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(llm).chat(eq(AgentRole.LOCALIZER), anyString(), prompt.capture());
+        assertThat(prompt.getValue()).contains(">> 3:").contains("if (s.length() < 15) {");
+    }
+
+    @Test
+    void should_reject_a_localization_whose_quote_is_invented() {
+        SourceUnit fees = new SourceUnit("src/main/java/x/Fees.java", "x", "Fees",
+                "class Fees {\n  int fee(int a) {\n    return a / 100;\n  }\n}", SourceKind.OTHER, true, "",
+                "/** Fees are 1 % of the amount. */");
+        SurvivingMutant math = new SurvivingMutant("fee", 3, "org.pitest.MathMutator",
+                "Replaced integer division with multiplication", "SURVIVED");
+        GeneratedTest feesTest = GeneratedTest.of(fees, TestType.UNIT, "class FeesTest {}", List.of())
+                .withExecution(TestStatus.PASSED, 0, List.of(), "", List.of());
+        when(analyzer.coverage(WS, feesTest, fees)).thenReturn(COVERAGE);
+        when(analyzer.mutation(WS, feesTest, fees)).thenReturn(new MutationResult(1, 2, List.of(math)));
+        when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString()))
+                .thenReturn("MUTANT\nQUOTE: \"Fees are multiplied by one hundred.\"\nbecause.");
+
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5)
+                .measureAndImprove(WS, fees, feesTest);
+
+        assertThat(result.quality().bugLocations()).isEmpty();
+    }
+
+    @Test
     void should_report_why_quality_was_not_measured() {
         when(analyzer.coverage(WS, passed, SOURCE)).thenThrow(new QAgentException("JaCoCo report not produced"));
 

@@ -3,6 +3,7 @@
  */
 package com.qagent.infrastructure.adapter.in.web;
 
+import com.qagent.domain.model.BugLocation;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.GenerationReport;
 import com.qagent.domain.model.QualityReport;
@@ -45,12 +46,12 @@ public record GenerateResponse(
 
     /** Couverture et score de mutation (pourcentages arrondis, -1 si non mesure). */
     public record Quality(boolean measured, long linePercent, long branchPercent, int mutantsKilled, int mutants,
-                          int mutantsKilledBefore, int rounds, String note) {
+                          int mutantsKilledBefore, int rounds, String note, List<BugLocation> bugLocations) {
 
         static Quality from(QualityReport q) {
             return new Quality(q.measured(), Math.round(q.coverage().linePercent()),
                     Math.round(q.coverage().branchPercent()), q.mutation().killed(), q.mutation().total(),
-                    q.initialMutation().killed(), q.rounds(), q.note());
+                    q.initialMutation().killed(), q.rounds(), q.note(), q.bugLocations());
         }
     }
 
