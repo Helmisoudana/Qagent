@@ -22,6 +22,16 @@ public interface TestRunnerPort {
     /** Compile et execute ce seul fichier de test ; le fichier est retire de la copie apres l'execution. */
     TestRunResult run(TestWorkspace workspace, GeneratedTest test);
 
+    /**
+     * Compile et execute ce fichier de test avec une version modifiee d'un fichier du projet (ex. une correction
+     * proposee) ; le fichier d'origine est remis dans la copie apres l'execution.
+     *
+     * @param sourcePath    chemin du fichier modifie, relatif a la racine du projet
+     * @param patchedSource contenu modifie de ce fichier
+     */
+    TestRunResult runWithPatchedSource(TestWorkspace workspace, GeneratedTest test, String sourcePath,
+                                       String patchedSource);
+
     /** Supprime la copie isolee. */
     void release(TestWorkspace workspace);
 }

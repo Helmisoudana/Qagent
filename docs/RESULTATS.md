@@ -431,3 +431,60 @@ Resultat : **0 bug detecte, 4 faux positifs**, tous corriges ensuite par des con
 
 Limite observee : un test `SUSPECTED_BUG` n'est pas analyse par PIT (qui exige une suite verte), donc la ligne
 de B5 n'a pas pu etre localisee dans cet essai.
+
+## Essai 18 : analyse de mutation des tests SUSPECTED_BUG
+
+Changement : un test `SUSPECTED_BUG` est analyse par JaCoCo et PIT **sans ses methodes qui revelent un bug**
+(retirees sans IA ; le reste de la classe passe), sans tour d'amelioration, puis ses mutants survivants sont
+soumis au LOCALISATEUR. Le test livre reste complet.
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER 3b, JUGE et LOCALISATEUR 7b |
+| Lancement | `qagent-output/banque-demo/20261130-012426` |
+| Duree | 13 min 34 s |
+
+| Test | Statut | Lignes | Branches | Mutation |
+|---|---|---|---|---|
+| `CalculateurFraisTest` | PASSED (1 methode retiree, gardee dans `to-review/`) | 100 % | 100 % | 5/6 -> 6/6 |
+| `CalculateurInteretsTest` | FAILED | - | - | - |
+| `ValidateurIbanTest` | **SUSPECTED_BUG** | 94 % | 93 % | **11/14** (mesure sans `estValide_validIban_shouldReturnTrue`) |
+
+| Evaluation | Resultat |
+|---|---|
+| Fichiers livres qui compilent | 2/2 |
+| Methodes (version buggee) | 17, dont 3 en echec (3 cas du meme test parametre) |
+| Bugs detectes | **B5** |
+| Bugs signales | 1 vrai / 1 signale, **0 faux positif** |
+
+- B5 : le JUGE 7b a dit `TEST`, verdict **renverse sans IA** par la preuve par l'exemple (IBAN francais de la
+  specification dans le `@CsvSource`), comme a l'essai 15.
+  Nuance : sur les 3 cas en echec du test parametre, seul l'IBAN norvegien (`NO93 8601 1117 947`, 15 caracteres)
+  revele B5 ; les deux autres (`GB29 ...`, `DE89 ...`) sont des IBAN **inventes par le modele, a la cle fausse**.
+  La methode est un vrai positif, mais elle melange une ligne juste et deux lignes fausses ; la preuve par
+  l'exemple valide la methode entiere des qu'une ligne cite la specification.
+- **La limite de l'essai 17 est levee** : le test SUSPECTED_BUG est maintenant mesure (11/14 mutants tues) et le
+  mutant survivant de la ligne 33 est soumis au LOCALISATEUR, qui approuve **la vraie correction de B5** :
+
+| Ligne 33 | Variante mutee | LOCALISATEUR | Juste ? |
+|---|---|---|---|
+| `normalise.length() <= LONGUEUR_MIN \|\| ... > LONGUEUR_MAX` | `< LONGUEUR_MIN` | MUTANT | **oui (correction de B5)** |
+| idem | `>= LONGUEUR_MAX` | MUTANT | non (34 caracteres doivent etre acceptes) |
+
+  Le controle de coherence ("une ligne n'a qu'une correction") a **rejete les deux** : aucun faux emplacement,
+  mais le vrai est perdu. La ligne contient deux conditions independantes, et le LOCALISATEUR 7b approuve encore
+  une variante fausse.
+- `CalculateurInteretsTest` FAILED : la plupart des echecs sont des tests faux (taux mal passe, `0` contre
+  `0.00`), mais `interets_calculated_correctly[1]` attend 6.00 et obtient 0.00, ce qui ressemble a **B4**
+  (`jours / 365` en division entiere), perdu parce que la classe entiere est rejetee.
+
+Piste suivante (sans IA) : **verifier une correction proposee en l'appliquant**. La ligne mutee est ecrite dans
+la copie isolee du projet et les methodes qui revelent le bug sont relancees : une vraie correction les fait
+passer (`< LONGUEUR_MIN` accepte l'IBAN norvegien de 15 caracteres), une variante fausse non (`>= LONGUEUR_MAX`
+ne change rien pour ce test). Ce controle departagerait les deux variantes de la ligne 33.
+
+**Implemente apres l'essai 18** (`QualityLoop.confirmByExecution`, `TestRunnerPort.runWithPatchedSource`) :
+pour un test SUSPECTED_BUG, chaque emplacement approuve par le LOCALISATEUR est applique dans la copie du projet ;
+il est **confirme** si le nombre de cas en echec baisse et qu'aucune autre methode n'echoue, sinon il est ecarte.
+Le controle de coherence s'applique ensuite aux seuls emplacements confirmes. Le rapport indique pour chaque
+emplacement s'il est "confirme par l'execution". A valider par l'essai 19.

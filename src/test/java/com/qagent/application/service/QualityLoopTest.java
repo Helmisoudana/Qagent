@@ -5,15 +5,21 @@ package com.qagent.application.service;
 
 import com.qagent.application.port.out.LlmAgentPort;
 import com.qagent.application.port.out.QualityAnalyzerPort;
+import com.qagent.application.port.out.TestCodeEditorPort;
+import com.qagent.application.port.out.TestRunnerPort;
 import com.qagent.application.support.TestCodeSanitizer;
 import com.qagent.domain.exception.QAgentException;
 import com.qagent.domain.model.AgentRole;
 import com.qagent.domain.model.CoverageResult;
 import com.qagent.domain.model.GeneratedTest;
 import com.qagent.domain.model.MutationResult;
+import com.qagent.domain.model.RunOutcome;
 import com.qagent.domain.model.SourceKind;
 import com.qagent.domain.model.SourceUnit;
+import com.qagent.domain.model.SuspectedBug;
 import com.qagent.domain.model.SurvivingMutant;
+import com.qagent.domain.model.TestFailure;
+import com.qagent.domain.model.TestRunResult;
 import com.qagent.domain.model.TestStatus;
 import com.qagent.domain.model.TestType;
 import com.qagent.domain.model.TestWorkspace;
@@ -26,6 +32,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,6 +60,8 @@ class QualityLoopTest {
     @Mock LlmAgentPort llm;
     @Mock QualityAnalyzerPort analyzer;
     @Mock TestExecutionLoop executionLoop;
+    @Mock TestCodeEditorPort editor;
+    @Mock TestRunnerPort runner;
 
     private GeneratedTest passed;
 
@@ -81,6 +91,119 @@ class QualityLoopTest {
 
         assertThat(result.quality().measured()).isFalse();
         assertThat(result.quality().note()).contains("SUSPECTED_BUG");
+        verifyNoInteractions(analyzer);
+    }
+
+    @Test
+    void should_localize_the_bug_of_a_suspected_bug_test_without_its_bug_revealing_methods() {
+        // Limite de l'essai 17 : la ligne de B5 n'etait pas localisee car le test SUSPECTED_BUG n'etait pas analyse.
+        SourceUnit iban = new SourceUnit("src/main/java/x/ValidateurIban.java", "x", "ValidateurIban",
+                "class ValidateurIban {\n  boolean estValide(String s) {\n    if (s.length() <= 15) {\n      return false;\n    }\n  }\n}",
+                SourceKind.OTHER, true, "", "/** Longueur comprise entre 15 (Norvege) et 34 caracteres inclus. */");
+        SurvivingMutant boundary = new SurvivingMutant("estValide", 3, "org.pitest.ConditionalsBoundaryMutator",
+                "changed conditional boundary", "SURVIVED");
+        GeneratedTest suspected = GeneratedTest.of(iban, TestType.UNIT, "class ValidateurIbanTest { ok; norvege }", List.of())
+                .withExecution(TestStatus.SUSPECTED_BUG, 1, List.of(new SuspectedBug("norvege", "15 accepted")), "x", List.of());
+        when(editor.removeTestMethods(suspected.content(), Set.of("norvege")))
+                .thenReturn(Optional.of("class ValidateurIbanTest { ok }"));
+        ArgumentCaptor<GeneratedTest> analyzed = ArgumentCaptor.forClass(GeneratedTest.class);
+        when(analyzer.coverage(eq(WS), analyzed.capture(), eq(iban))).thenReturn(COVERAGE);
+        when(analyzer.mutation(eq(WS), any(), eq(iban))).thenReturn(new MutationResult(3, 4, List.of(boundary)));
+        when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString())).thenReturn(
+                "MUTANT\nQUOTE: \"Longueur comprise entre 15 (Norvege) et 34 caracteres inclus.\"\n15 must be accepted.");
+        when(runner.run(WS, suspected)).thenReturn(failing(new TestFailure("norvege", "expected true", "")));
+        ArgumentCaptor<String> patched = ArgumentCaptor.forClass(String.class);
+        when(runner.runWithPatchedSource(eq(WS), eq(suspected), eq(iban.relativePath()), patched.capture()))
+                .thenReturn(new TestRunResult(RunOutcome.PASSED, 2, List.of(), "", 1));
+
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 1, 5, editor, runner)
+                .measureAndImprove(WS, iban, suspected);
+
+        assertThat(analyzed.getValue().content()).isEqualTo("class ValidateurIbanTest { ok }");
+        assertThat(result.status()).isEqualTo(TestStatus.SUSPECTED_BUG);
+        assertThat(result.content()).contains("norvege");
+        assertThat(result.quality().measured()).isTrue();
+        assertThat(result.quality().rounds()).isZero();
+        assertThat(result.quality().note()).contains("norvege");
+        assertThat(result.quality().bugLocations()).singleElement().satisfies(b -> {
+            assertThat(b.suggested()).isEqualTo("if (s.length() < 15) {");
+            assertThat(b.confirmed()).isTrue();
+        });
+        assertThat(patched.getValue()).contains("\n    if (s.length() < 15) {\n").doesNotContain("<= 15");
+        verify(llm, never()).chat(eq(AgentRole.UNIT_TEST_WRITER), anyString(), anyString());
+    }
+
+    @Test
+    void should_keep_only_the_fix_that_makes_the_bug_revealing_cases_pass() {
+        // Cas reel de l'essai 18 : le LOCALISATEUR approuve "< MIN" (correction de B5) et ">= MAX" (faux) sur la
+        // meme ligne ; le controle de coherence rejetait les deux. Seule "< MIN" fait passer le cas norvegien.
+        SourceUnit iban = new SourceUnit("src/main/java/x/ValidateurIban.java", "x", "ValidateurIban",
+                "class ValidateurIban {\n  boolean estValide(String s) {\n    if (s.length() <= MIN || s.length() > MAX) {\n      return false;\n    }\n  }\n}",
+                SourceKind.OTHER, true, "", "/** Longueur comprise entre 15 (Norvege) et 34 caracteres inclus. */");
+        SurvivingMutant boundary = new SurvivingMutant("estValide", 3, "org.pitest.ConditionalsBoundaryMutator",
+                "changed conditional boundary", "SURVIVED");
+        GeneratedTest suspected = GeneratedTest.of(iban, TestType.UNIT, "class ValidateurIbanTest { ok; valid }", List.of())
+                .withExecution(TestStatus.SUSPECTED_BUG, 0, List.of(new SuspectedBug("valid", "spec example")), "x", List.of());
+        when(editor.removeTestMethods(anyString(), any())).thenReturn(Optional.of("class ValidateurIbanTest { ok }"));
+        when(analyzer.coverage(eq(WS), any(), eq(iban))).thenReturn(COVERAGE);
+        when(analyzer.mutation(eq(WS), any(), eq(iban))).thenReturn(new MutationResult(11, 14, List.of(boundary)));
+        when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString())).thenReturn(
+                "MUTANT\nQUOTE: \"Longueur comprise entre 15 (Norvege) et 34 caracteres inclus.\"\nbecause.");
+        // Trois cas en echec : l'IBAN norvegien (B5) et deux IBAN inventes a la cle fausse
+        TestFailure norway = new TestFailure("valid", "expected true", "");
+        TestFailure invented = new TestFailure("valid", "expected true", "");
+        when(runner.run(WS, suspected)).thenReturn(failing(norway, invented, invented));
+        when(runner.runWithPatchedSource(eq(WS), eq(suspected), anyString(), anyString())).thenAnswer(inv ->
+                inv.<String>getArgument(3).contains("< MIN") ? failing(invented, invented) : failing(norway, invented, invented));
+
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5, editor, runner)
+                .measureAndImprove(WS, iban, suspected);
+
+        assertThat(result.quality().bugLocations()).singleElement().satisfies(b -> {
+            assertThat(b.suggested()).isEqualTo("if (s.length() < MIN || s.length() > MAX) {");
+            assertThat(b.confirmed()).isTrue();
+        });
+    }
+
+    @Test
+    void should_reject_a_fix_that_breaks_another_test_method() {
+        SourceUnit iban = new SourceUnit("src/main/java/x/ValidateurIban.java", "x", "ValidateurIban",
+                "class ValidateurIban {\n  boolean estValide(String s) {\n    if (s.length() <= 15) {\n      return false;\n    }\n  }\n}",
+                SourceKind.OTHER, true, "", "/** Longueur comprise entre 15 (Norvege) et 34 caracteres inclus. */");
+        SurvivingMutant boundary = new SurvivingMutant("estValide", 3, "org.pitest.ConditionalsBoundaryMutator",
+                "changed conditional boundary", "SURVIVED");
+        GeneratedTest suspected = GeneratedTest.of(iban, TestType.UNIT, "class ValidateurIbanTest { ok; norvege }", List.of())
+                .withExecution(TestStatus.SUSPECTED_BUG, 0, List.of(new SuspectedBug("norvege", "bug")), "x", List.of());
+        when(editor.removeTestMethods(anyString(), any())).thenReturn(Optional.of("class ValidateurIbanTest { ok }"));
+        when(analyzer.coverage(eq(WS), any(), eq(iban))).thenReturn(COVERAGE);
+        when(analyzer.mutation(eq(WS), any(), eq(iban))).thenReturn(new MutationResult(3, 4, List.of(boundary)));
+        when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString())).thenReturn(
+                "MUTANT\nQUOTE: \"Longueur comprise entre 15 (Norvege) et 34 caracteres inclus.\"\nbecause.");
+        when(runner.run(WS, suspected)).thenReturn(failing(new TestFailure("norvege", "expected true", "")));
+        when(runner.runWithPatchedSource(eq(WS), eq(suspected), anyString(), anyString()))
+                .thenReturn(failing(new TestFailure("ok", "expected false", "")));
+
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5, editor, runner)
+                .measureAndImprove(WS, iban, suspected);
+
+        assertThat(result.quality().bugLocations()).isEmpty();
+    }
+
+    private static TestRunResult failing(TestFailure... failures) {
+        List<String> methods = java.util.Arrays.stream(failures).map(TestFailure::method).distinct().toList();
+        return new TestRunResult(RunOutcome.TESTS_FAILED, 3, methods, "", 1, List.of(), List.of(failures));
+    }
+
+    @Test
+    void should_not_measure_a_suspected_bug_test_with_no_other_method() {
+        GeneratedTest suspected = passed.withExecution(TestStatus.SUSPECTED_BUG, 0,
+                List.of(new SuspectedBug("only", "bug")), "x", List.of());
+        when(editor.removeTestMethods(anyString(), any())).thenReturn(Optional.empty());
+
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 1, 5, editor, runner)
+                .measureAndImprove(WS, SOURCE, suspected);
+
+        assertThat(result.quality().measured()).isFalse();
         verifyNoInteractions(analyzer);
     }
 
@@ -175,7 +298,7 @@ class QualityLoopTest {
         when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString())).thenReturn(
                 "MUTANT\nQUOTE: \"Longueur comprise entre 15 (Norvege) et 34 caracteres inclus.\"\n15 must be accepted.");
 
-        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 1, 5)
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 1, 5, editor, runner)
                 .measureAndImprove(WS, iban, ibanTest);
 
         assertThat(result.quality().bugLocations()).singleElement().satisfies(b -> {
@@ -206,7 +329,7 @@ class QualityLoopTest {
         when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString())).thenReturn(
                 "MUTANT\nQUOTE: \"Un solde nul ou negatif ne rapporte rien : resultat 0.00.\"\nbecause.");
 
-        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5)
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5, editor, runner)
                 .measureAndImprove(WS, interets, test);
 
         assertThat(result.quality().bugLocations()).isEmpty();
@@ -226,7 +349,7 @@ class QualityLoopTest {
         when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString()))
                 .thenReturn("MUTANT\nQUOTE: \"Fees are multiplied by one hundred.\"\nbecause.");
 
-        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5)
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5, editor, runner)
                 .measureAndImprove(WS, fees, feesTest);
 
         assertThat(result.quality().bugLocations()).isEmpty();

@@ -21,6 +21,7 @@ import org.w3c.dom.NodeList;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -121,6 +122,32 @@ public class MavenTestRunner implements TestRunnerPort {
                 Files.deleteIfExists(testFile);
             } catch (IOException e) {
                 log.warn("Unable to delete {}: {}", testFile, e.getMessage());
+            }
+        }
+    }
+
+    @Override
+    public TestRunResult runWithPatchedSource(TestWorkspace workspace, GeneratedTest test, String sourcePath,
+                                              String patchedSource) {
+        Path file = workspace.directory().resolve(sourcePath).normalize();
+        if (!file.startsWith(workspace.directory().normalize()) || !Files.isRegularFile(file)) {
+            return new TestRunResult(RunOutcome.ERROR, 0, List.of(), "No file " + sourcePath + " in the workspace", 0);
+        }
+        String original;
+        try {
+            original = Files.readString(file, StandardCharsets.UTF_8);
+            Files.writeString(file, patchedSource, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return new TestRunResult(RunOutcome.ERROR, 0, List.of(), "I/O error: " + e.getMessage(), 0);
+        }
+        try {
+            return run(workspace, test);
+        } finally {
+            try {
+                // Fichier plus recent que sa classe compilee : Maven le recompile a la prochaine execution
+                Files.writeString(file, original, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                log.warn("Unable to restore {}: {}", file, e.getMessage());
             }
         }
     }

@@ -47,10 +47,11 @@ public class BeanConfig {
 
     @Bean
     public QualityLoop qualityLoop(LlmAgentPort llm, QualityAnalyzerPort analyzer, TestExecutionLoop executionLoop,
+                                   TestCodeEditorPort editor, TestRunnerPort runner,
                                    QAgentProperties properties) {
         QAgentProperties.Quality quality = properties.quality();
         return new QualityLoop(llm, analyzer, executionLoop, quality.enabled(), quality.mutationEnabled(),
-                quality.maxMutationRounds(), quality.maxLocalizedMutants());
+                quality.maxMutationRounds(), quality.maxLocalizedMutants(), editor, runner);
     }
 
     @Bean

@@ -150,6 +150,27 @@ class MavenTestRunnerIT {
     }
 
     @Test
+    void should_run_a_test_against_a_patched_source_then_restore_the_original() throws Exception {
+        GeneratedTest cap = test("@Test void should_cap_at_five() { assertEquals(5, new Fees().fee(1000)); }");
+        String fixed = FEES.replace("return amount / 100;", "return Math.min(5, amount / 100);");
+
+        TestRunResult patched = runner.runWithPatchedSource(workspace, cap, SOURCE.relativePath(), fixed);
+        TestRunResult original = runner.run(workspace, cap);
+
+        assertThat(patched.outcome()).isEqualTo(RunOutcome.PASSED);
+        assertThat(original.outcome()).isEqualTo(RunOutcome.TESTS_FAILED);
+        assertThat(workspace.directory().resolve(SOURCE.relativePath())).content().isEqualTo(FEES);
+    }
+
+    @Test
+    void should_refuse_to_patch_a_file_outside_the_workspace() {
+        TestRunResult result = runner.runWithPatchedSource(workspace, test("@Test void t() { }"),
+                "../outside/Fees.java", FEES);
+
+        assertThat(result.outcome()).isEqualTo(RunOutcome.ERROR);
+    }
+
+    @Test
     void should_report_when_no_test_was_executed() {
         TestRunResult result = runner.run(workspace, test("void notATest() { }"));
 

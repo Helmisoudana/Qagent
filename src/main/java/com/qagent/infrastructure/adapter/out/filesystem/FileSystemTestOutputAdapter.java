@@ -204,14 +204,15 @@ public class FileSystemTestOutputAdapter implements TestOutputPort {
         List<GeneratedTest> located = r.tests().stream().filter(t -> !t.quality().bugLocations().isEmpty()).toList();
         if (!located.isEmpty()) {
             sb.append("\n## Suspected bug locations (surviving mutants checked against the specification)\n\n");
-            sb.append("| Class | Line | Current code | Code that follows the specification | Specification |\n");
-            sb.append("|---|---|---|---|---|\n");
+            sb.append("| Class | Line | Current code | Code that follows the specification | Specification | Confirmed by execution |\n");
+            sb.append("|---|---|---|---|---|---|\n");
             for (GeneratedTest t : located) {
                 for (BugLocation b : t.quality().bugLocations()) {
                     sb.append("| `").append(t.sourceClass()).append('.').append(b.method()).append("()` | ")
                             .append(b.line()).append(" | `").append(b.original().replace("|", "\\|"))
                             .append("` | `").append(b.suggested().replace("|", "\\|")).append("` | ")
-                            .append(b.quote().replace("|", "/")).append(" |\n");
+                            .append(b.quote().replace("|", "/")).append(" | ")
+                            .append(b.confirmed() ? "yes" : "no").append(" |\n");
                 }
             }
         }
