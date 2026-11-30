@@ -488,3 +488,49 @@ pour un test SUSPECTED_BUG, chaque emplacement approuve par le LOCALISATEUR est 
 il est **confirme** si le nombre de cas en echec baisse et qu'aucune autre methode n'echoue, sinon il est ecarte.
 Le controle de coherence s'applique ensuite aux seuls emplacements confirmes. Le rapport indique pour chaque
 emplacement s'il est "confirme par l'execution". A valider par l'essai 19.
+
+## Essai 19 : premier lancement sur tout banque-app (6 classes, unitaires + integration)
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER 3b, JUGE et LOCALISATEUR 7b (profil dev), mode SINGLE |
+| Classes | `CalculateurFrais`, `CalculateurInterets`, `ValidateurIban`, `CompteService`, `CompteController`, `GestionErreurs` |
+| Lancement | `qagent-output/banque-demo/20261130-015401` |
+| Duree | 48 min 22 s |
+
+| Statut | Nombre (sur 12 fichiers) |
+|---|---|
+| PASSED | 1 (`CalculateurFraisTest`) |
+| SUSPECTED_BUG | 1 (`ValidateurIbanTest`) |
+| FAILED | 2 (`CalculateurInteretsTest`, `GestionErreursIT`) |
+| COMPILE_ERROR | **8** (les 6 tests d'integration sauf `GestionErreursIT`, `CompteServiceTest`, `CompteControllerTest`, `GestionErreursTest`) |
+
+Evaluation : 2 fichiers livres, 9 methodes, **B5 detecte**, 0 faux positif parmi les bugs signales.
+
+**Le controle par l'execution fonctionne** : l'emplacement de B5 est localise **et confirme** (la correction
+`< LONGUEUR_MIN` appliquee dans la copie fait passer le cas norvegien). C'est le premier emplacement de bug
+confirme de bout en bout.
+
+| Emplacement signale | Confirme | Juste ? |
+|---|---|---|
+| `ValidateurIban` ligne 33 : `<= LONGUEUR_MIN` -> `< LONGUEUR_MIN` | oui | **oui (B5)** |
+| `CalculateurFrais` ligne 29 : `signum() <= 0` -> `< 0` | non | non : la citation ("nul ou negatif leve une exception") contredit le verdict |
+
+Le faux emplacement vient d'un test PASSED : sans methode en echec, la correction ne peut pas etre verifiee par
+l'execution ; le rapport l'indique ("Confirmed by execution : no").
+
+### Pourquoi 8 fichiers ne compilent pas
+
+| Cause | Fichiers | Correction |
+|---|---|---|
+| **Imports perdus** : la reparation sans IA ajoute l'import (`ExtendWith` ajoute 3 fois), le FIXER reecrit le fichier et le perd ; les passes de reparation etaient plafonnees a 3 **pour toute la session**, donc la version livree n'etait plus reparee | 5 (`*IT` des calculateurs et de l'IBAN, `CompteControllerTest`, `GestionErreursTest`) | **Fait** : plafond par version du code (remis a 0 a chaque version du FIXER) |
+| Type du projet inconnu de la reparation : `CompteType` utilise par `CompteController` via ses DTO, mais absent de ses imports | `CompteControllerIT`, `CompteServiceIT` | A faire : connaitre tous les types du projet |
+| Methodes inventees (`response.getStatus()`, `operationInvalideOrSoldeInsuffisant`, `asJsonString`), mauvais type dans `thenReturn` | `CompteControllerTest`, `GestionErreursTest`, `CompteControllerIT` | FIXER (modele 3b insuffisant sur ces classes) |
+| Reponse coupee ("reached end of file") | `CompteServiceTest` | A faire : classe trop grosse pour 3072 tokens ; tests par methode ou modele 7b |
+
+Autres constats : `GestionErreursIT` attend 400 / 409 mais recoit 404 partout (URL inventee) ; `CalculateurInteretsTest`
+contient encore un cas qui revele **B4** (6.00 attendu, 0.00 obtenu) mais la classe est rejetee a cause de `0` contre `0.00`.
+
+**Conclusion** : sur les classes simples QAgent fonctionne ; sur `CompteService`, le controleur et les tests
+d'integration, le premier obstacle est la **compilation**, pas l'oracle. Les 5 bugs de `CompteService` (B1, B3, B6,
+B7, B8) et B9 ne peuvent pas etre trouves tant que ces tests ne compilent pas.

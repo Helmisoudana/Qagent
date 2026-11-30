@@ -236,6 +236,33 @@ class TestExecutionLoopTest {
     }
 
     @Test
+    void should_repair_again_each_version_written_by_the_fixer() {
+        // Essai 19 : le FIXER perdait l'import ajoute a chaque tour ; apres 3 passes au total, la version
+        // livree n'etait plus reparee et ne compilait pas.
+        TestRunResult missingImport = new TestRunResult(RunOutcome.COMPILE_ERROR, 0, List.of(), "cannot find symbol", 10,
+                List.of(new CompileError(3, "cannot find symbol", "class ExtendWith")));
+        TestRunResult otherError = compileError("incompatible types");
+        when(runner.run(eq(WS), any())).thenAnswer(inv -> {
+            String code = inv.<GeneratedTest>getArgument(1).content();
+            if (!code.contains("import ExtendWith")) {
+                return missingImport;
+            }
+            return code.contains("v4") ? passed() : otherError;
+        });
+        when(repairer.repair(anyString(), eq(missingImport.compileErrors()), eq(SOURCE))).thenAnswer(inv ->
+                Optional.of(new TestRepairPort.Repair("import ExtendWith; " + inv.<String>getArgument(0),
+                        List.of("import ExtendWith"))));
+        when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(
+                fixer("", "class FeesTest { v2 }"), fixer("", "class FeesTest { v3 }"), fixer("", "class FeesTest { v4 }"));
+
+        GeneratedTest result = loop.validate(WS, SOURCE, initial);
+
+        assertThat(result.status()).isEqualTo(TestStatus.PASSED);
+        assertThat(result.content()).startsWith("import ExtendWith;").contains("v4");
+        assertThat(result.fixAttempts()).isEqualTo(3);
+    }
+
+    @Test
     void should_call_the_fixer_when_auto_repair_does_not_apply() {
         when(runner.run(eq(WS), any())).thenReturn(compileError("incompatible types"), passed());
         when(llm.chat(eq(AgentRole.FIXER), anyString(), anyString())).thenReturn(fixer("", "class FeesTest { v2 }"));

@@ -127,6 +127,9 @@ public class TestExecutionLoop {
             boolean unchanged = !fixed.contains("class ") || fixed.strip().equals(session.test.content().strip());
             if (!unchanged) {
                 session.test = session.test.withContent(fixed);
+                // Le FIXER reecrit tout le fichier et perd souvent les imports ajoutes : nouvelle version,
+                // nouvelles passes de reparation sans IA (essai 19 : ExtendWith manquait dans la version livree).
+                session.repairPasses = 0;
             } else if (!session.allFailuresAreBugs(result)) {
                 // Le FIXER ne change plus rien : relancer le meme code redonnerait le meme resultat.
                 log.info("{}: FIXER made no change", session.test.testClassName());
@@ -302,6 +305,7 @@ public class TestExecutionLoop {
         final Map<String, Boolean> judged = new LinkedHashMap<>();
         GeneratedTest test;
         int fixes;
+        /** Passes de reparation sans IA sur la version courante du code (remis a 0 a chaque version du FIXER). */
         int repairPasses;
         /** Dernier code deja normalise : on ne refait pas le travail si le code n'a pas change. */
         String lastNormalized = "";
