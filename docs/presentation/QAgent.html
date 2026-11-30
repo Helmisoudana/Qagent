@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QAgent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+  :root {
+    --paper: #F4F7FC; --paper2: #E9EFF8; --card: #FFFFFF; --line: #D6DFEC;
+    --ink: #0B1B33; --ink2: #33445E; --dim: #6B7A90;
+    --navy: #12355B; --blue: #2B6CB0; --sky: #7FB7DA; --indigo: #4F46E5;
+    --pass: #16A34A; --pass2: #DCFCE7; --fail: #DC2626; --fail2: #FEE2E2; --warn: #D97706; --warn2: #FEF3C7;
+    --head: "Space Grotesk", Georgia, sans-serif; --text: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #DCE5F1; color: var(--ink); font-family: var(--text); overflow: hidden; }
+  .stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform: translate(-50%, -50%) scale(var(--s, 1));
+           box-shadow: 0 30px 80px rgba(11, 27, 51, .18); }
+  .slide { position: absolute; inset: 0; padding: 72px 100px 70px; display: flex; flex-direction: column; gap: 22px;
+           background: var(--paper); opacity: 0; visibility: hidden; transform: scale(.985);
+           transition: opacity .5s ease, transform .6s ease, visibility .5s; overflow: hidden; }
+  .slide.active { opacity: 1; visibility: visible; transform: none; }
+  /* motif : papier millimetre de cahier de tests, visible dans le coin */
+  .slide::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .9;
+    background-image: linear-gradient(#DCE4F0 1.2px, transparent 1.2px), linear-gradient(90deg, #DCE4F0 1.2px, transparent 1.2px);
+    background-size: 40px 40px;
+    -webkit-mask-image: radial-gradient(900px 600px at 100% 0%, #000 0%, transparent 70%);
+            mask-image: radial-gradient(900px 600px at 100% 0%, #000 0%, transparent 70%); }
+  .slide > * { position: relative; }
+  .slide.dark { background: #0B1B33; color: #F4F7FC; }
+  .slide.dark::before { opacity: .08; -webkit-mask-image: none; mask-image: none; }
+
+  h1 { font-family: var(--head); font-size: 140px; font-weight: 700; line-height: .95; margin: 0; letter-spacing: -5px; }
+  h2 { font-family: var(--head); font-size: 58px; font-weight: 700; line-height: 1.06; margin: 0; letter-spacing: -1.5px; }
+  .kicker { display: inline-flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 18px; letter-spacing: 2px;
+            text-transform: uppercase; color: var(--blue); margin: 0; }
+  .kicker::before { content: "✓"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px;
+                    background: var(--pass); color: #fff; font-size: 14px; letter-spacing: 0; }
+  .slide.dark .kicker { color: var(--sky); }
+  .hl { background: linear-gradient(transparent 60%, #BFE3FF 60%); padding: 0 .08em; }
+  .hl.g { background: linear-gradient(transparent 60%, #BBF7D0 60%); }
+  .hl.r { background: linear-gradient(transparent 60%, #FECACA 60%); }
+  .slide.dark .hl { background: none; color: #7DD3FC; }
+  .lead { font-size: 28px; line-height: 1.45; color: var(--ink2); margin: 0; max-width: 1180px; }
+  .text { font-size: 22px; line-height: 1.5; color: var(--ink2); margin: 0; }
+  .small { font-size: 19px; line-height: 1.45; color: var(--dim); margin: 0; }
+  .mono { font-family: var(--mono); }
+  .row { display: flex; gap: 28px; }
+  .grow { flex: 1; }
+  svg text { font-family: var(--text); }
+
+  .card { background: var(--card); border: 1.5px solid var(--line); border-radius: 22px; padding: 22px 24px; box-shadow: 0 8px 24px rgba(18, 53, 91, .06); }
+  .slide.dark .card { background: #13284A; border-color: #22406B; box-shadow: none; }
+  .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; font: 700 18px var(--mono);
+         color: #fff; background: var(--navy); flex: none; }
+  .slide.dark .num { background: var(--pass); }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .step { display: flex; gap: 14px; align-items: flex-start; }
+  .pill { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 500; padding: 8px 16px; border-radius: 999px;
+          background: var(--card); border: 1.5px solid var(--line); color: var(--ink2); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+  .tag { display: inline-block; font: 700 14px var(--mono); padding: 4px 10px; border-radius: 8px; letter-spacing: .5px; }
+  .tag.pass { background: var(--pass2); color: #15803D; } .tag.fail { background: var(--fail2); color: #B91C1C; }
+  .tag.warn { background: var(--warn2); color: #B45309; } .tag.blue { background: #DBEAFE; color: #1D4ED8; }
+  code, .code { font-family: var(--mono); }
+
+  /* animations rejouees a chaque arrivee */
+  .slide.active .up { animation: up .7s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--d, 0) * 110ms); }
+  @keyframes up { from { opacity: 0; transform: translateY(24px); } }
+  .slide.active .pop { animation: pop .6s cubic-bezier(.2,.9,.3,1.35) both; animation-delay: calc(var(--d, 0) * 110ms); }
+  @keyframes pop { from { opacity: 0; transform: scale(.8); } }
+  .draw { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .slide.active .draw { animation: draw 1.4s ease forwards; animation-delay: calc(var(--d, 0) * 200ms); }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .slide.active .fade { animation: fade .6s ease both; animation-delay: calc(var(--d, 0) * 200ms); }
+  @keyframes fade { from { opacity: 0; } }
+  .bar-fill { height: 100%; width: 0; border-radius: 9px; }
+  .slide.active .bar-fill { animation: growbar 1.2s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(.4s + var(--d, 0) * 120ms); }
+  @keyframes growbar { to { width: var(--w); } }
+
+  /* couverture : un lanceur de tests qui tourne */
+  .runner { position: absolute; right: 80px; top: 120px; width: 600px; border-radius: 22px; background: #0B1B33; color: #CFE0F5;
+            box-shadow: 0 30px 60px rgba(11, 27, 51, .25); overflow: hidden; font-family: var(--mono); }
+  .runner .top { display: flex; gap: 8px; padding: 16px 18px; background: #13284A; align-items: center; font-size: 15px; color: #7FA3CC; }
+  .runner .top i { width: 12px; height: 12px; border-radius: 50%; background: #2B4A75; display: inline-block; }
+  .runner .lines { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 17px; }
+  .runner .ln { display: flex; gap: 12px; align-items: center; opacity: 0; }
+  .slide.active .runner .ln { animation: show .4s ease forwards; animation-delay: calc(.6s + var(--d, 0) * 380ms); }
+  @keyframes show { to { opacity: 1; } }
+  .runner .ok { color: #4ADE80; } .runner .ko { color: #F87171; } .runner .mut { color: #7DD3FC; }
+  .runner .ln.verdict { display: block; line-height: 1.5; }
+  .runner .verdict { margin-top: 8px; padding: 12px 14px; border-radius: 12px; background: #1F1430; border: 1.5px solid #7F1D1D; color: #FCA5A5; }
+  .runner .verdict b { color: #fff; }
+
+
+  /* couverture : halo, tampon "bug trouve", titre en degrade */
+  .glow { position: absolute; right: -120px; top: -80px; width: 1000px; height: 900px; pointer-events: none;
+          background: radial-gradient(closest-side, rgba(43,108,176,.22), rgba(22,163,74,.10) 55%, transparent 75%); }
+  .grad { background: linear-gradient(90deg, #2B6CB0, #16A34A); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tagline { font: 700 44px/1.12 var(--head); letter-spacing: -1px; margin: 0; color: var(--ink); max-width: 760px; }
+  .stamp { position: absolute; right: 110px; top: 520px; transform: rotate(-8deg); padding: 14px 26px; border: 4px solid var(--fail);
+           border-radius: 14px; color: var(--fail); font: 700 30px var(--mono); letter-spacing: 3px; background: rgba(254,226,226,.85); opacity: 0; }
+  .slide.active .stamp { animation: stamp .5s cubic-bezier(.2,.9,.3,1.4) forwards; }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-8deg) scale(1.8); } to { opacity: 1; transform: rotate(-8deg) scale(1); } }
+
+
+  /* couverture professionnelle */
+  .feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 34px; }
+  .feat .card { display: flex; gap: 16px; align-items: center; padding: 18px 22px; }
+  .feat .ic { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex: none; }
+  .feat .ic svg { width: 26px; height: 26px; }
+  .feat b { display: block; font: 700 22px var(--head); }
+  .feat span { font-size: 17px; color: var(--dim); line-height: 1.35; }
+
+
+  /* couverture en deux panneaux */
+  .cover2 { padding: 0 !important; flex-direction: row !important; gap: 0 !important; }
+  .cover2::before { display: none; }
+  .cover2 .left { width: 52%; height: 100%; background: #0B1B33; color: #F4F7FC; padding: 70px 80px; display: flex; flex-direction: column;
+                  position: relative; overflow: hidden; }
+  .cover2 .left::after { content: ""; position: absolute; right: -200px; bottom: -260px; width: 900px; height: 900px; border-radius: 50%;
+                         background: radial-gradient(closest-side, rgba(43,108,176,.45), transparent); pointer-events: none; }
+  .cover2 .left::before { content: ""; position: absolute; inset: 0; opacity: .07; pointer-events: none;
+    background-image: linear-gradient(#FFF 1px, transparent 1px), linear-gradient(90deg, #FFF 1px, transparent 1px); background-size: 40px 40px; }
+  .cover2 .left > * { position: relative; z-index: 1; }
+  .cover2 .logo { display: flex; align-items: center; gap: 16px; }
+  .cover2 .logo img { height: 78px; background: #fff; border-radius: 14px; padding: 6px 10px; }
+  .cover2 .logo b { display: block; font: 700 19px var(--head); }
+  .cover2 .logo span { font-size: 15px; color: #9FB6D3; }
+  .cover2 .title { font: 700 170px/0.9 var(--head); letter-spacing: -6px; margin: auto 0 0; }
+  .cover2 .title span { background: linear-gradient(90deg, #7DD3FC, #4ADE80); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .cover2 .sub { font: 500 30px/1.35 var(--text); color: #C9D8EC; margin: 22px 0 0; max-width: 640px; }
+  .cover2 .sub b { color: #fff; }
+  .cover2 .meta { margin-top: auto; display: flex; gap: 12px; flex-wrap: wrap; }
+  .cover2 .meta span { font: 600 14px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: #9FB6D3;
+                       border: 1.5px solid #22406B; border-radius: 999px; padding: 8px 14px; }
+  .cover2 .right { flex: 1; padding: 80px 70px; display: flex; flex-direction: column; justify-content: center; gap: 0; position: relative; }
+  .cover2 .right h3 { margin: 0 0 26px; font: 600 16px var(--mono); letter-spacing: 2.5px; text-transform: uppercase; color: var(--blue); }
+  .chain { display: flex; flex-direction: column; gap: 0; }
+  .node { display: flex; gap: 20px; align-items: center; background: #fff; border: 1.5px solid var(--line); border-radius: 18px;
+          padding: 18px 22px; box-shadow: 0 10px 26px rgba(18,53,91,.07); }
+  .node .ic { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; flex: none; font: 700 24px var(--mono); }
+  .node b { display: block; font: 700 24px var(--head); color: var(--ink); }
+  .node span { font-size: 17px; color: var(--dim); }
+  .node code { font-size: 16px; color: var(--ink2); }
+  .link { width: 3px; height: 30px; margin-left: 49px; background: linear-gradient(var(--line), var(--line)); position: relative; overflow: hidden; }
+  .link::after { content: ""; position: absolute; left: 0; right: 0; top: -100%; height: 100%; background: var(--blue); }
+  .slide.active .link::after { animation: flow 1.6s ease-in-out infinite; animation-delay: calc(var(--d,0) * 200ms); }
+  @keyframes flow { to { top: 100%; } }
+  .node.bug { border: 2px solid #FCA5A5; background: #FEF2F2; }
+
+  /* grilles */
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; }
+  .mod { display: flex; flex-direction: column; gap: 12px; padding: 26px 22px; }
+  .mod .ic { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; }
+  .mod .ic svg { width: 30px; height: 30px; }
+  .mod b { font-family: var(--head); font-size: 27px; line-height: 1.1; }
+  .mod span { font-size: 20px; line-height: 1.4; color: var(--ink2); }
+  .problem .big { font-family: var(--head); font-size: 76px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
+
+  /* comparaison oracle */
+  .javadoc { font-family: var(--mono); font-size: 21px; line-height: 1.5; color: #4B6584; background: #EEF4FB; border-left: 5px solid var(--blue);
+             border-radius: 12px; padding: 16px 22px; }
+  .codebox { font-family: var(--mono); font-size: 20px; line-height: 1.55; background: #0B1B33; color: #D6E4F5; border-radius: 16px; padding: 18px 22px; }
+  .codebox .c { color: #7FA3CC; } .codebox .k { color: #93C5FD; } .codebox .n { color: #FDE68A; } .codebox .bad { color: #FCA5A5; } .codebox .good { color: #86EFAC; }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .vs .card { display: flex; flex-direction: column; gap: 14px; }
+  .vs h3 { margin: 0; font: 700 26px var(--head); }
+
+  /* agents */
+  .agents { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .agent { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; }
+  .agent b { font: 700 22px var(--head); }
+  .agent span { font-size: 18px; line-height: 1.35; color: var(--ink2); }
+  .agent .who { font: 600 13px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; }
+
+  /* statistiques */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .stat .n { font-family: var(--head); font-size: 84px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
+  .stat .l { font-size: 20px; color: var(--ink2); margin-top: 6px; }
+  .bars { display: flex; flex-direction: column; gap: 14px; }
+  .brow { display: grid; grid-template-columns: 330px 1fr 120px; gap: 16px; align-items: center; font-size: 20px; }
+  .btrack { height: 30px; background: var(--paper2); border-radius: 9px; overflow: hidden; }
+  .brow .v { font: 700 20px var(--mono); }
+
+  table.t { border-collapse: collapse; width: 100%; font-size: 20px; }
+  table.t th { text-align: left; font: 600 15px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim);
+               padding: 10px 14px; border-bottom: 2px solid var(--line); }
+  table.t td { padding: 11px 14px; border-bottom: 1px solid var(--line); color: var(--ink2); }
+  table.t td b { color: var(--ink); }
+
+  /* navigation */
+  .bar { position: fixed; left: 0; bottom: 0; height: 5px; background: linear-gradient(90deg, var(--pass), var(--blue)); transition: width .4s ease; z-index: 5; }
+  .count { position: fixed; right: 18px; bottom: 14px; z-index: 5; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px;
+           font: 700 14px var(--mono); color: #fff; background: var(--navy); }
+  /* notes de l'orateur (touche N) */
+  aside.notes { display: none; }
+  .notes-panel { position: fixed; left: 0; right: 0; bottom: 0; height: 36vh; z-index: 6; display: flex; flex-direction: column;
+                 background: #0B1B33; color: #DCE7F5; border-top: 4px solid var(--pass); font-family: var(--text); }
+  .notes-panel[hidden] { display: none; }
+  .np-head { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 12px 28px 8px;
+             font: 14px var(--mono); color: #7FA3CC; }
+  .np-head b { font: 700 20px var(--head); color: #4ADE80; letter-spacing: 0; }
+  .np-body { flex: 1; overflow-y: auto; padding: 0 28px 18px; font-size: clamp(16px, 1.45vw, 22px); line-height: 1.55; }
+  .np-body p { margin: 0 0 .55em; max-width: 1500px; }
+  .np-body b { color: #FFFFFF; }
+  .np-body i { color: #7DD3FC; font-style: normal; font-family: var(--mono); font-size: .85em; }
+  .np-body .np-tip { margin-top: .8em; padding: 10px 14px; border-left: 3px solid #4ADE80; background: #13284A; color: #B8CBE3; font-size: .9em; }
+  .np-body .np-tip b { display: block; margin-top: 4px; color: #4ADE80; }
+  .school { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
+  .school img { height: 96px; padding: 8px 12px; background: #FFFFFF; border: 1.5px solid var(--line); border-radius: 16px; }
+  .school b { display: block; font: 700 22px var(--head); }
+  .school span { font-size: 17px; color: var(--dim); }
+  .help { position: fixed; right: 22px; top: 14px; font: 13px var(--mono); color: var(--dim); z-index: 5; transition: opacity 1s; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#6B7A90"/>
+    </marker>
+    <marker id="arrW" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#7FA3CC"/>
+    </marker>
+  </defs>
+</svg>
+
+<div class="stage" id="stage">
+
+<!-- 1. Couverture -->
+<section class="slide cover2">
+  <div class="left" style="width:100%; padding:80px 110px;">
+    <div class="logo up">
+      <img src="data:image/png;base64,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" alt="Logo de l’ENISo">
+      <div><b>École Nationale d’Ingénieurs de Sousse</b><span>Module Test et Validation</span></div>
+    </div>
+    <h1 class="title up" style="--d:1; font-size:230px;">Q<span>Agent</span></h1>
+    <p class="sub up" style="--d:2; font-size:36px; max-width:1000px; margin-top:48px;">Un agent d’IA qui <b>génère</b> des tests, les <b>exécute</b> et <b>démasque les bugs</b> en s’appuyant sur la spécification.</p>
+    <div class="meta up" style="--d:3"><span>Projet de module</span><span>2026-2027</span><span>Java · JUnit · LLM</span></div>
+  </div>
+  <aside class="notes" data-title="Couverture" data-time="30 s">
+    <p>Bonjour. Nous vous présentons <b>QAgent</b>, un agent d’intelligence artificielle qui génère des tests, les exécute, et démasque les bugs en s’appuyant sur la spécification.</p>
+    <p>L’idée centrale : la valeur attendue d’un test vient de la spécification, jamais du code. Quand le code s’en écarte, le test échoue et le bug est démasqué.</p>
+  </aside>
+</section>
+
+<!-- 2. Problematique -->
+<section class="slide">
+  <p class="kicker up">La problématique</p>
+  <h2 class="up" style="--d:1">Générer des tests, c’est facile.<br><span class="hl r">Générer des tests utiles</span>, non.</h2>
+  <p class="lead up" style="--d:2">Écrire des tests coûte cher, et un LLM sait en produire en quelques secondes. Mais sans contrôle, un test généré tombe dans trois pièges :</p>
+  <div class="grid3" style="margin-top:16px;">
+    <div class="card problem up" style="--d:3">
+      <span class="tag fail">PIÈGE 1</span>
+      <b style="font: 700 28px var(--head); margin-top:14px; display:block;">Il ne compile pas</b>
+      <p class="text" style="margin-top:10px;">Le modèle invente une méthode, oublie un import, se trompe de constructeur ou utilise mal Mockito. Un test qui ne compile pas ne sert à rien.</p>
+    </div>
+    <div class="card problem up" style="--d:4">
+      <span class="tag warn">PIÈGE 2</span>
+      <b style="font: 700 28px var(--head); margin-top:14px; display:block;">Il passe… en figeant le bug</b>
+      <p class="text" style="margin-top:10px;">Le modèle lit le code et attend ce que le code fait, <b>bugs compris</b>. Le test est vert, mais il protège l’erreur au lieu de la révéler.</p>
+    </div>
+    <div class="card problem up" style="--d:5">
+      <span class="tag blue">PIÈGE 3</span>
+      <b style="font: 700 28px var(--head); margin-top:14px; display:block;">Il accuse à tort</b>
+      <p class="text" style="margin-top:10px;">Quand un test échoue, le modèle conclut vite « bug dans le code », alors que c’est souvent son propre test qui est faux.</p>
+    </div>
+  </div>
+  <p class="lead up" style="--d:6; margin-top:auto; font-weight:600; color:var(--ink);">Question du projet : un agent LLM peut-il écrire des tests qui <span class="hl g">trouvent de vrais bugs</span>, et pas seulement des tests qui passent ?</p>
+  <aside class="notes" data-title="La problématique" data-time="50 s">
+    <p>Écrire des tests coûte cher, et un modèle de langage sait en écrire très vite. Mais un test généré sans contrôle tombe dans trois pièges.</p>
+    <p><b>Un</b> : il ne compile pas, parce que le modèle invente des méthodes ou oublie des imports.</p>
+    <p><b>Deux</b>, le plus grave : le modèle lit le code et écrit l’assertion qui correspond à ce que fait le code, bugs compris. Le test est vert, mais il protège le bug.</p>
+    <p><b>Trois</b> : quand un test échoue, le modèle accuse le code alors que c’est souvent son test qui est faux.</p>
+    <p>D’où notre question : un agent LLM peut-il écrire des tests qui trouvent de vrais bugs ?</p>
+  </aside>
+</section>
+
+<!-- 3. Anatomie d'un test -->
+<section class="slide">
+  <p class="kicker up">Les bases</p>
+  <h2 class="up" style="--d:1">Un test = une <span class="hl">action</span> + un <span class="hl g">oracle</span></h2>
+  <div class="row" style="flex:1; gap:40px; align-items:center;">
+    <div class="codebox up" style="--d:2; font-size:23px; width:760px;">
+      <span class="k">@Test</span><br>
+      <span class="k">void</span> remise_a_100_euros() {<br>
+      &nbsp;&nbsp;<span class="c">// 1. l'action : on appelle le code</span><br>
+      &nbsp;&nbsp;BigDecimal r = calculateur.remise(<span class="n">100.00</span>);<br><br>
+      &nbsp;&nbsp;<span class="c">// 2. l'oracle : la valeur attendue</span><br>
+      &nbsp;&nbsp;<span class="k">assertEquals</span>(<span class="good">5.00</span>, r);<br>
+      }
+    </div>
+    <div class="grow" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="card up" style="--d:3"><span class="tag blue">ACTION</span><p class="text" style="margin-top:10px">Appeler le code avec une entrée choisie. <b>Facile</b> : il suffit de connaître la méthode.</p></div>
+      <div class="card up" style="--d:4; border-color:#86EFAC"><span class="tag pass">ORACLE</span><p class="text" style="margin-top:10px">Dire quel résultat est <b>correct</b>. <b>Difficile</b> : il faut savoir ce que le code <i>doit</i> faire, pas ce qu’il fait.</p></div>
+      <div class="card up" style="--d:5"><span class="tag warn">LE PROBLÈME DE L’ORACLE</span><p class="text" style="margin-top:10px">Exécuter un programme est simple ; savoir s’il a <b>raison</b> ne l’est pas. C’est ici que se joue la valeur d’un test.</p></div>
+    </div>
+  </div>
+  <aside class="notes" data-title="Un test : action + oracle" data-time="50 s">
+    <p>Revenons aux bases du cours. Un test a deux parties.</p>
+    <p><b>L’action</b> : on appelle le code avec une entrée, par exemple la remise pour 100 euros. C’est facile.</p>
+    <p><b>L’oracle</b> : la valeur attendue, ici 5 euros. C’est ce qui décide si le résultat est correct. Et c’est difficile, car il faut savoir ce que le code doit faire, et non ce qu’il fait.</p>
+    <p>C’est le problème de l’oracle : exécuter un programme est simple, savoir s’il a raison ne l’est pas. Tout notre projet tourne autour de cette question.</p>
+  </aside>
+</section>
+
+<!-- 4. La specification : cahier des charges ou Javadoc -->
+<section class="slide">
+  <p class="kicker up">La spécification</p>
+  <h2 class="up" style="--d:1">La référence : le <span class="hl">cahier des charges</span> ou la <span class="hl g">Javadoc</span></h2>
+  <p class="lead up" style="--d:2">Pour savoir si un résultat est correct, il faut une source de vérité : la <b>spécification</b>. Elle vient du cahier des charges, et les développeurs la recopient dans le code sous forme de Javadoc (<span class="mono">/** … */</span>). C’est là que QAgent la lit.</p>
+  <div class="row" style="gap:18px; align-items:stretch; margin-top:12px;">
+    <div class="card up" style="--d:3; flex:1;"><span class="tag warn">CAHIER DES CHARGES</span><p class="text" style="margin-top:12px">« La remise est de 5 % de 50 € à 100 € inclus, et de 10 % au-delà. »</p><p class="small" style="margin-top:8px">les règles métier, écrites avec le client</p></div>
+    <div style="display:grid; place-items:center; font-size:40px; color:var(--dim)">→</div>
+    <div class="javadoc up" style="--d:4; flex:1.25; font-size:19px;">/**<br>&nbsp;* De 50,00 EUR à 100,00 EUR inclus : 5 %.<br>&nbsp;* Plus de 100,00 EUR : 10 %.<br>&nbsp;* Exemple : 100,00 EUR → 5,00.<br>&nbsp;*/<br><span style="color:#2B6CB0">public</span> BigDecimal remise(BigDecimal montant)</div>
+    <div style="display:grid; place-items:center; font-size:40px; color:var(--dim)">→</div>
+    <div class="card up" style="--d:5; flex:1; border-color:#93C5FD;"><span class="tag blue">QAGENT</span><p class="text" style="margin-top:12px">lit la Javadoc et en tire la <b>valeur attendue</b> de chaque test.</p></div>
+  </div>
+  <p class="lead up" style="--d:6; margin-top:auto; font-weight:600; color:var(--ink);">Si le code ne fait pas ce que dit la spécification, c’est un <span class="hl r">bug</span> : QAgent le prouve avec un test.</p>
+  <aside class="notes" data-title="La spécification" data-time="45 s">
+    <p>Pour juger un résultat, il faut une source de vérité : la <b>spécification</b>.</p>
+    <p>Elle vient du <b>cahier des charges</b>, rédigé avec le client : par exemple, 5 % de remise de 50 à 100 euros inclus. Les développeurs recopient ces règles dans le code, sous forme de <b>Javadoc</b>, les commentaires placés au-dessus des méthodes.</p>
+    <p>QAgent lit cette Javadoc et en tire la valeur attendue de chaque test. Si le code ne fait pas ce que dit la spécification, c’est un bug, et QAgent le prouve avec un test.</p>
+  </aside>
+</section>
+
+<!-- 5. L'oracle vient de la specification -->
+<section class="slide">
+  <p class="kicker up">Le cœur du projet</p>
+  <h2 class="up" style="--d:1">L’oracle vient de la <span class="hl">spécification</span>, pas du code</h2>
+  <p class="lead up" style="--d:2">La Javadoc dit : <b>100 € → 5 € de remise</b>. Le code, bugué, donne <b>10 €</b>. Quelle valeur le test doit-il attendre ?</p>
+  <div class="vs" style="margin-top:20px; flex:1;">
+    <div class="card up" style="--d:3; border:2px solid #FCA5A5; justify-content:center; gap:20px; padding:36px;">
+      <span class="tag fail" style="align-self:flex-start; font-size:16px;">✗ ON COPIE LE CODE</span>
+      <p style="font:700 64px var(--head); margin:0; color:var(--fail);">attend 10 €</p>
+      <p class="text" style="font-size:24px;">Le test <b>passe</b>… et le bug reste caché pour toujours.</p>
+    </div>
+    <div class="card up" style="--d:4; border:2px solid #86EFAC; justify-content:center; gap:20px; padding:36px;">
+      <span class="tag pass" style="align-self:flex-start; font-size:16px;">✓ ON SUIT LA JAVADOC</span>
+      <p style="font:700 64px var(--head); margin:0; color:var(--pass);">attend 5 €</p>
+      <p class="text" style="font-size:24px;">Le test <b>échoue</b> : c’est voulu, il <b>révèle le bug</b>.</p>
+    </div>
+  </div>
+  <p class="lead up" style="--d:5; font-weight:600; color:var(--ink);">Règle de QAgent : la valeur attendue vient <span class="hl g">toujours de la Javadoc</span>, jamais du code.</p>
+  <aside class="notes" data-title="L’oracle" data-time="50 s">
+    <p>Voici le cœur du projet. La Javadoc dit que pour 100 euros, la remise est de 5 euros. Le code, lui, est bugué et donne 10 euros.</p>
+    <p>Si le test copie le code, il attend 10 euros : il passe, et le bug reste caché pour toujours.</p>
+    <p>Si le test suit la Javadoc, il attend 5 euros : il échoue, et c’est exactement ce qu’on veut, car il révèle le bug. Un test qui échoue n’est pas forcément un mauvais test.</p>
+  </aside>
+</section>
+
+<!-- 6. Boite noire : classes d'equivalence et valeurs limites -->
+<section class="slide">
+  <p class="kicker up">Test boîte noire</p>
+  <h2 class="up" style="--d:1">Tester <span class="hl">chaque frontière</span> de la règle</h2>
+  <p class="lead up" style="--d:2">On lit la règle, on la découpe en plages, et on teste surtout les limites : c’est là que les bugs se cachent.</p>
+  <svg viewBox="0 0 1400 300" width="1400" height="300" aria-label="Trois plages de remise et leurs valeurs limites" style="margin-top:40px">
+    <g class="fade" style="--d:2">
+      <rect x="40" y="60" width="430" height="90" rx="16" fill="#EEF2F7" stroke="#94A3B8" stroke-width="2"/>
+      <rect x="470" y="60" width="460" height="90" rx="16" fill="#DBEAFE" stroke="#2B6CB0" stroke-width="2"/>
+      <rect x="930" y="60" width="430" height="90" rx="16" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+      <text x="255" y="115" text-anchor="middle" font-size="28" font-weight="700" fill="#33445E">moins de 50 € → 0 %</text>
+      <text x="700" y="115" text-anchor="middle" font-size="28" font-weight="700" fill="#1D4ED8">50 à 100 € inclus → 5 %</text>
+      <text x="1145" y="115" text-anchor="middle" font-size="28" font-weight="700" fill="#15803D">plus de 100 € → 10 %</text>
+    </g>
+    <g font-size="26" font-weight="700" font-family="JetBrains Mono, monospace">
+      <g class="pop" style="--d:4"><line x1="470" y1="160" x2="470" y2="215" stroke="#D97706" stroke-width="4"/><text x="470" y="255" text-anchor="middle" fill="#B45309">50 €</text></g>
+      <g class="pop" style="--d:5"><line x1="930" y1="160" x2="930" y2="215" stroke="#DC2626" stroke-width="4"/><text x="930" y="255" text-anchor="middle" fill="#B91C1C">100 € ← le bug</text></g>
+    </g>
+  </svg>
+  <p class="lead up" style="--d:6; margin-top:auto;">Pour chaque limite, trois tests : <b>juste en dessous</b>, <b>la limite</b>, <b>juste au-dessus</b>.</p>
+  <aside class="notes" data-title="Boîte noire" data-time="45 s">
+    <p>Comment choisir les cas de test ? Avec le test boîte noire du cours : on ne lit pas le code, seulement la règle.</p>
+    <p>La règle découpe les montants en trois plages : ce sont les classes d’équivalence. Et les bugs se cachent aux frontières, ici 50 et 100 euros : ce sont les valeurs limites.</p>
+    <p>Pour chaque limite, on teste juste en dessous, la limite elle-même et juste au-dessus. Notre bug est exactement à 100 euros : seul ce test le révèle.</p>
+  </aside>
+</section>
+
+<!-- 7. Pipeline -->
+<section class="slide">
+  <p class="kicker up">Le pipeline</p>
+  <h2 class="up" style="--d:1">De <span class="hl">git log</span> au rapport, en 9 étapes</h2>
+  <svg viewBox="0 0 1400 560" width="1400" height="560" style="margin-top:6px" aria-label="Pipeline de QAgent en neuf étapes">
+    <g><g class="pop" style="--d:2"><rect x="0" y="20" width="400" height="130" rx="20" fill="#EEF2F7" stroke="#94A3B8" stroke-width="2"/><text x="28" y="64" font-weight="700" font-size="25" fill="#0B1B33">1 · Historique git</text><text x="28" y="100" font-size="19" fill="#33445E">lit les derniers commits (JGit)</text><text x="28" y="126" font-size="19" fill="#33445E">garde les classes modifiées</text></g>
+      <g class="pop" style="--d:3"><rect x="500" y="20" width="400" height="130" rx="20" fill="#EEF2F7" stroke="#94A3B8" stroke-width="2"/><text x="528" y="64" font-weight="700" font-size="25" fill="#0B1B33">2 · Lecture du code</text><text x="528" y="100" font-size="19" fill="#33445E">au commit analysé, avec JavaParser</text><text x="528" y="126" font-size="19" fill="#33445E">extrait la Javadoc = la spécification</text></g>
+      <g class="pop" style="--d:4"><rect x="1000" y="20" width="400" height="130" rx="20" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/><text x="1028" y="64" font-weight="700" font-size="25" fill="#0B1B33">3 · Contexte</text><text x="1028" y="100" font-size="19" fill="#33445E">bibliothèques de test du pom,</text><text x="1028" y="126" font-size="19" fill="#33445E">signatures : le LLM n’invente rien</text></g>
+      <g class="pop" style="--d:5"><rect x="1000" y="215" width="400" height="130" rx="20" fill="#DBEAFE" stroke="#2B6CB0" stroke-width="2"/><text x="1028" y="259" font-weight="700" font-size="25" fill="#0B1B33">4 · Génération</text><text x="1028" y="295" font-size="19" fill="#33445E">le LLM écrit le test (SINGLE / MULTI)</text><text x="1028" y="321" font-size="19" fill="#33445E">oracle tiré de la Javadoc</text></g>
+      <g class="pop" style="--d:6"><rect x="500" y="215" width="400" height="130" rx="20" fill="#DBEAFE" stroke="#2B6CB0" stroke-width="2"/><text x="528" y="259" font-weight="700" font-size="25" fill="#0B1B33">5 · Exécuter → corriger</text><text x="528" y="295" font-size="19" fill="#33445E">mvn test dans une copie isolée</text><text x="528" y="321" font-size="19" fill="#33445E">le JUGE tranche, le FIXER répare</text></g>
+      <g class="pop" style="--d:7"><rect x="0" y="215" width="400" height="130" rx="20" fill="#EEF2F7" stroke="#94A3B8" stroke-width="2"/><text x="28" y="259" font-weight="700" font-size="25" fill="#0B1B33">6 · Couverture</text><text x="28" y="295" font-size="19" fill="#33445E">JaCoCo : lignes et branches</text><text x="28" y="321" font-size="19" fill="#33445E">exécutées par les tests</text></g>
+      <g class="pop" style="--d:8"><rect x="0" y="410" width="400" height="130" rx="20" fill="#EEF2F7" stroke="#94A3B8" stroke-width="2"/><text x="28" y="454" font-weight="700" font-size="25" fill="#0B1B33">7 · Mutation</text><text x="28" y="490" font-size="19" fill="#33445E">PIT injecte de petits bugs ; le LLM</text><text x="28" y="516" font-size="19" fill="#33445E">renforce les tests sur les survivants</text></g>
+      <g class="pop" style="--d:9"><rect x="500" y="410" width="400" height="130" rx="20" fill="#DBEAFE" stroke="#2B6CB0" stroke-width="2"/><text x="528" y="454" font-weight="700" font-size="25" fill="#0B1B33">8 · Localisation</text><text x="528" y="490" font-size="19" fill="#33445E">un mutant survivant = indice de bug,</text><text x="528" y="516" font-size="19" fill="#33445E">confirmé en relançant le test</text></g>
+      <g class="pop" style="--d:10"><rect x="1000" y="410" width="400" height="130" rx="20" fill="#0B1B33"/><text x="1028" y="454" font-weight="700" font-size="25" fill="#FFFFFF">9 · Rapport</text><text x="1028" y="490" font-size="19" fill="#9FB6D3">tests valides, tests qui révèlent</text><text x="1028" y="516" font-size="19" fill="#9FB6D3">un bug, couverture, mutation</text></g></g>
+    <g stroke="#6B7A90" stroke-width="3" fill="none" marker-end="url(#arr)">
+      <path class="draw" pathLength="1" style="--d:3" d="M405 85H492"/>
+      <path class="draw" pathLength="1" style="--d:4" d="M905 85H992"/>
+      <path class="draw" pathLength="1" style="--d:5" d="M1200 155V207"/>
+      <path class="draw" pathLength="1" style="--d:6" d="M995 280H908"/>
+      <path class="draw" pathLength="1" style="--d:7" d="M495 280H408"/>
+      <path class="draw" pathLength="1" style="--d:8" d="M200 350V402"/>
+      <path class="draw" pathLength="1" style="--d:9" d="M405 475H492"/>
+      <path class="draw" pathLength="1" style="--d:10" d="M905 475H992"/>
+    </g>
+  </svg>
+  <div class="row up" style="--d:11; gap:12px;">
+    <span class="pill"><span class="dot" style="background:#94A3B8"></span>outil (git, Maven, JaCoCo, PIT)</span>
+    <span class="pill"><span class="dot" style="background:var(--blue)"></span>agent LLM</span>
+    <span class="pill"><span class="dot" style="background:var(--pass)"></span>sans IA</span>
+    <span class="pill">Le projet testé n’est jamais modifié : tout tourne dans une copie isolée</span>
+  </div>
+  <aside class="notes" data-title="Le pipeline" data-time="1 min 15 s">
+    <p>Voici le parcours complet, de la requête au rapport.</p>
+    <p><b>Un</b> : QAgent lit les derniers commits du dépôt et garde les classes ajoutées ou modifiées. <b>Deux</b> : il lit leur code au commit analysé, avec JavaParser, et extrait la Javadoc, qui sert de spécification. <b>Trois</b> : il prépare le contexte : les bibliothèques de test disponibles et les signatures des classes utilisées, pour que le modèle n’invente pas de méthodes.</p>
+    <p><b>Quatre</b> : le modèle écrit le test, avec la consigne de prendre les valeurs attendues dans la Javadoc. <b>Cinq</b> : le test est compilé et exécuté avec Maven dans une copie isolée ; en cas d’échec, le JUGE dit qui a tort et le FIXER répare les tests faux.</p>
+    <p><b>Six</b> : JaCoCo mesure les lignes et branches exécutées. <b>Sept</b> : PIT injecte de petits bugs et le modèle renforce les tests sur les mutants qui survivent. <b>Huit</b> : un mutant survivant peut indiquer la ligne d’un bug, que l’on confirme en relançant le test. <b>Neuf</b> : QAgent écrit les tests et le rapport.</p>
+  </aside>
+</section>
+
+<!-- 8. Les agents -->
+<section class="slide">
+  <p class="kicker up">Les agents</p>
+  <h2 class="up" style="--d:1">8 agents, <span class="hl">chacun son rôle</span></h2>
+  <div class="agents" style="margin-top: 18px;">
+    <div class="card agent up" style="--d:2"><span class="who" style="color:var(--blue)">écrit · SINGLE</span><b>GENERALIST</b><span>Lit la classe et sa Javadoc, écrit tout le test</span></div>
+    <div class="card agent up" style="--d:3"><span class="who" style="color:var(--blue)">écrit · MULTI 1</span><b>ANALYZER</b><span>Liste règles, limites et erreurs, sans écrire de code</span></div>
+    <div class="card agent up" style="--d:4"><span class="who" style="color:var(--blue)">écrit · MULTI 2</span><b>WRITERS</b><span>Tests unitaires (Mockito) ou d’intégration (Spring)</span></div>
+    <div class="card agent up" style="--d:5"><span class="who" style="color:var(--blue)">écrit · MULTI 3</span><b>REVIEWER</b><span>Relit : imports, noms, annotations</span></div>
+    <div class="card agent up" style="--d:6; border-color:#86EFAC"><span class="who" style="color:#15803D">corrige</span><b>FIXER</b><span>Répare avec les vraies erreurs Maven, sans toucher une assertion conforme</span></div>
+    <div class="card agent up" style="--d:7; border:2.5px solid #2B6CB0"><span class="who" style="color:#1D4ED8">juge · l’oracle</span><b>JUGE</b><span>Ne voit que la Javadoc : CODE ou TEST a tort ? avec citation</span></div>
+    <div class="card agent up" style="--d:8; border-color:#FCA5A5"><span class="who" style="color:#B91C1C">localise</span><b>LOCALISATEUR</b><span>Un mutant survivant est-il la correction d’un bug ?</span></div>
+    <div class="card agent up" style="--d:9; background:#0B1B33; border-color:#0B1B33"><span class="who" style="color:#4ADE80">sans IA</span><b style="color:#fff">VÉRIFICATION</b><span style="color:#B8CBE3">Chaque réponse de l’IA est vérifiée avant d’être acceptée</span></div>
+  </div>
+  <div class="row up" style="--d:10; gap:24px; margin-top:6px;">
+    <div class="card grow"><b style="font:700 22px var(--head)">Mode SINGLE</b><p class="small" style="margin-top:6px">un seul agent écrit le test : rapide, un appel au LLM</p></div>
+    <div class="card grow"><b style="font:700 22px var(--head)">Mode MULTI</b><p class="small" style="margin-top:6px">analyser → écrire → relire : plus soigné, trois appels</p></div>
+  </div>
+  <aside class="notes" data-title="Les agents" data-time="1 min">
+    <p>QAgent répartit le travail entre huit rôles, chacun avec ses propres consignes.</p>
+    <p>Pour écrire : le <b>GENERALIST</b> en mode simple, ou en mode multi la chaîne <b>ANALYZER</b>, <b>WRITER</b> et <b>REVIEWER</b>, comme une petite équipe qui analyse, écrit puis relit.</p>
+    <p>Pour corriger : le <b>FIXER</b>, qui reçoit les vraies erreurs de Maven et n’a pas le droit de modifier une assertion conforme à la spécification.</p>
+    <p>Le plus important est le <b>JUGE</b> : c’est notre oracle. Le <b>LOCALISATEUR</b> utilise les mutants pour trouver la ligne fautive. Et tout est encadré par des contrôles sans IA.</p>
+  </aside>
+</section>
+
+<!-- 9. Boucle -->
+<section class="slide">
+  <p class="kicker up">La boucle</p>
+  <h2 class="up" style="--d:1">Exécuter, <span class="hl">juger</span>, corriger</h2>
+  <div class="row up" style="--d:2; gap:18px; align-items:center; margin-top:30px;">
+    <div class="card" style="flex:1; text-align:center;"><b style="font:700 26px var(--head)">Test généré</b></div>
+    <span style="font-size:34px; color:var(--dim)">→</span>
+    <div class="card" style="flex:1; text-align:center;"><b style="font:700 26px var(--head)">mvn test</b><p class="small">exécution réelle</p></div>
+    <span style="font-size:34px; color:var(--dim)">→</span>
+    <div class="card" style="flex:1; text-align:center; border:2px solid #86EFAC;"><span class="tag pass" style="font-size:16px">✓ PASSED</span><p class="small" style="margin-top:6px">le test est livré</p></div>
+  </div>
+  <p class="lead up" style="--d:3; margin-top:18px;">Si le test <b>échoue</b>, le <b>JUGE</b> lit la Javadoc et décide qui a tort :</p>
+  <div class="vs up" style="--d:4;">
+    <div class="card" style="border:2px solid #93C5FD; gap:12px;">
+      <span class="tag blue" style="font-size:16px; align-self:flex-start;">LE TEST A TORT</span>
+      <p class="text" style="font-size:24px;">Le <b>FIXER</b> le corrige à partir des vraies erreurs, puis on relance. Au plus 3 fois.</p>
+    </div>
+    <div class="card" style="border:2px solid #FCA5A5; gap:12px;">
+      <span class="tag fail" style="font-size:16px; align-self:flex-start;">LE CODE A TORT</span>
+      <p class="text" style="font-size:24px;">Le test est <b>gardé tel quel</b> : c’est un <b>bug trouvé</b> (SUSPECTED_BUG).</p>
+    </div>
+  </div>
+  <p class="small up" style="--d:5; margin-top:auto;">On ne modifie jamais une assertion conforme à la Javadoc pour faire passer un test.</p>
+  <aside class="notes" data-title="La boucle" data-time="45 s">
+    <p>Chaque test passe par cette boucle. Le test est exécuté pour de vrai avec Maven. S’il passe, il est livré.</p>
+    <p>S’il échoue, le JUGE lit la Javadoc et décide qui a tort. Si c’est le test, le FIXER le corrige à partir des vraies erreurs, et on relance, au plus trois fois. Si c’est le code, on garde le test tel quel : c’est un bug trouvé.</p>
+    <p>Règle d’or : on ne triche jamais en modifiant une assertion conforme à la Javadoc pour faire passer un test.</p>
+  </aside>
+</section>
+
+<!-- 10. Le JUGE pas a pas -->
+<section class="slide">
+  <p class="kicker up">Le JUGE, pas à pas</p>
+  <h2 class="up" style="--d:1">Un test échoue : <span class="hl">qui a tort</span>, le test ou le code ?</h2>
+  <div class="javadoc up" style="--d:2">/** La quantité ajoutée doit être d’au moins 1, sinon IllegalArgumentException. */</div>
+  <div style="display:flex; flex-direction:column; gap:12px;">
+    <div class="card up" style="--d:3; display:flex; gap:16px; align-items:center;"><span class="num">1</span><p class="text">Le test, écrit d’après la Javadoc : <span class="mono">ajouter(stylo, 0)</span> doit lever une exception.</p></div>
+    <div class="card up" style="--d:4; display:flex; gap:16px; align-items:center;"><span class="num">2</span><p class="text">Exécution : <span class="tag fail">✗ aucune exception</span> le code accepte une quantité de 0.</p></div>
+    <div class="card up" style="--d:5; display:flex; gap:16px; align-items:center; border:2px solid #2B6CB0;"><span class="num">3</span><p class="text">Le JUGE reçoit <b>la Javadoc et l’échec, jamais le code</b>. Il répond : <span class="tag blue">CODE</span> « La quantité ajoutée doit être d’au moins 1 ».</p></div>
+    <div class="card up" style="--d:6; display:flex; gap:16px; align-items:center;"><span class="num">4</span><p class="text">Contrôle sans IA : la phrase citée existe <b>mot pour mot</b> dans la Javadoc <span class="tag pass">✓ accepté</span></p></div>
+    <div class="card up" style="--d:7; display:flex; gap:16px; align-items:center; background:#FEF2F2; border-color:#FCA5A5;"><span class="num" style="background:var(--fail)">5</span><p class="text"><b>SUSPECTED_BUG</b> : le test est gardé tel quel et rangé dans <span class="mono">suspected-bugs/</span>, avec la règle violée.</p></div>
+  </div>
+  <aside class="notes" data-title="Le JUGE pas à pas" data-time="1 min">
+    <p>Voyons le JUGE au travail sur un exemple. La Javadoc dit : la quantité doit être d’au moins 1.</p>
+    <p>Le test, écrit d’après cette règle, ajoute une quantité de 0 et attend une exception. À l’exécution, aucune exception : le code accepte 0.</p>
+    <p>Qui a tort ? Le JUGE reçoit uniquement la Javadoc et l’échec, jamais le code : sinon il donnerait toujours raison au code. Il répond « CODE » et cite la phrase de la Javadoc.</p>
+    <p>Un contrôle sans IA vérifie que la phrase existe vraiment. Le test est alors gardé tel quel et signalé comme révélant un bug.</p>
+  </aside>
+</section>
+
+<!-- 12. Couverture -->
+<section class="slide">
+  <p class="kicker up">Test boîte blanche</p>
+  <h2 class="up" style="--d:1">La couverture : <span class="hl">quelles lignes</span> les tests exécutent</h2>
+  <div class="row" style="flex:1; gap:40px; align-items:center;">
+    <div class="codebox up" style="--d:2; font-size:21px; width:760px; line-height:1.75;">
+      <span style="color:#86EFAC">▌</span> <span class="k">if</span> (montant.signum() &lt; 0) <span class="k">throw</span> …;<br>
+      <span style="color:#86EFAC">▌</span> <span class="k">if</span> (montant.compareTo(SEUIL_BAS) &lt; 0) {<br>
+      <span style="color:#86EFAC">▌</span> &nbsp;&nbsp;taux = ZERO;<br>
+      <span style="color:#FDE68A">▌</span> } <span class="k">else if</span> (montant.compareTo(SEUIL_HAUT) &gt;= 0) {<br>
+      <span style="color:#FCA5A5">▌</span> &nbsp;&nbsp;taux = TAUX_HAUT;&nbsp;&nbsp;<span class="c">// jamais exécutée</span><br>
+      <span style="color:#86EFAC">▌</span> } <span class="k">else</span> { taux = TAUX_BAS; }
+    </div>
+    <div class="grow" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card up" style="--d:3"><span class="tag pass">COUVERTE</span><p class="small" style="margin-top:8px">ligne exécutée par au moins un test</p></div>
+      <div class="card up" style="--d:4"><span class="tag warn">BRANCHE PARTIELLE</span><p class="small" style="margin-top:8px">une condition dont un seul cas a été essayé</p></div>
+      <div class="card up" style="--d:5"><span class="tag fail">NON COUVERTE</span><p class="small" style="margin-top:8px">aucun test ne passe par là : un bug peut s’y cacher</p></div>
+    </div>
+  </div>
+  <p class="lead up" style="--d:6">Mais une ligne <b>exécutée</b> n’est pas une ligne <b>vérifiée</b> : un test sans bonne assertion couvre tout et ne détecte rien. D’où la mutation.</p>
+  <aside class="notes" data-title="La couverture" data-time="45 s">
+    <p>Pour mesurer la qualité des tests, QAgent utilise d’abord la couverture, avec JaCoCo : c’est le test boîte blanche du cours.</p>
+    <p>En vert, les lignes exécutées par au moins un test ; en jaune, une condition dont un seul cas a été essayé ; en rouge, une ligne jamais exécutée, où un bug peut se cacher.</p>
+    <p>Mais attention : une ligne exécutée n’est pas une ligne vérifiée. Un test sans bonne assertion peut tout couvrir sans rien détecter. C’est pourquoi on ajoute l’analyse de mutation.</p>
+  </aside>
+</section>
+
+<!-- 13. Mutation : principe -->
+<section class="slide">
+  <p class="kicker up">Analyse de mutation</p>
+  <h2 class="up" style="--d:1">On glisse un faux bug : <span class="hl">les tests le voient-ils ?</span></h2>
+  <p class="lead up" style="--d:2">PIT crée des <b>mutants</b> : des copies du code avec une seule petite modification. Puis il relance les tests sur chaque mutant.</p>
+  <div class="grid4" style="margin-top:8px;">
+    <div class="card up" style="--d:3"><span class="tag blue">LIMITE</span><p class="mono" style="font-size:20px; margin:12px 0 6px">&lt;&nbsp;&nbsp;→&nbsp;&nbsp;&lt;=</p><p class="small">frontière décalée</p></div>
+    <div class="card up" style="--d:4"><span class="tag blue">NÉGATION</span><p class="mono" style="font-size:20px; margin:12px 0 6px">==&nbsp;&nbsp;→&nbsp;&nbsp;!=</p><p class="small">condition inversée</p></div>
+    <div class="card up" style="--d:5"><span class="tag blue">CALCUL</span><p class="mono" style="font-size:20px; margin:12px 0 6px">a / b&nbsp;&nbsp;→&nbsp;&nbsp;a * b</p><p class="small">opérateur remplacé</p></div>
+    <div class="card up" style="--d:6"><span class="tag blue">RETOUR</span><p class="mono" style="font-size:20px; margin:12px 0 6px">return x&nbsp;&nbsp;→&nbsp;&nbsp;return 0</p><p class="small">valeur remplacée</p></div>
+  </div>
+  <div class="vs" style="margin-top:6px;">
+    <div class="card up" style="--d:7; border-color:#86EFAC;"><span class="tag pass">MUTANT TUÉ</span><p class="text">Au moins un test échoue : les tests <b>remarquent</b> la modification. C’est bon signe.</p></div>
+    <div class="card up" style="--d:8; border-color:#FCA5A5;"><span class="tag fail">MUTANT SURVIVANT</span><p class="text">Tous les tests passent encore : ce comportement <b>n’est pas vérifié</b>. QAgent renvoie ces survivants au LLM pour écrire des tests plus précis.</p></div>
+  </div>
+  <p class="small up" style="--d:9">Score de mutation = mutants tués / mutants créés : il mesure la <b>force</b> des tests, là où la couverture ne mesure que leur passage.</p>
+  <aside class="notes" data-title="La mutation" data-time="1 min">
+    <p>L’analyse de mutation répond à la question : les tests remarquent-ils un bug ? PIT crée des mutants, des copies du code avec une seule petite modification : une frontière décalée, une condition inversée, un opérateur remplacé, une valeur de retour changée.</p>
+    <p>Si au moins un test échoue, le mutant est <b>tué</b> : les tests ont vu la différence. Si tous les tests passent encore, il <b>survit</b> : ce comportement n’est pas vérifié.</p>
+    <p>QAgent renvoie les mutants survivants au modèle pour qu’il écrive des tests plus précis. Le score de mutation mesure la force des tests.</p>
+  </aside>
+</section>
+
+<!-- 14. Mutant survivant = indice de bug -->
+<section class="slide">
+  <p class="kicker up">Localisation des bugs</p>
+  <h2 class="up" style="--d:1">Un mutant qui survit… <span class="hl r">peut être la correction</span></h2>
+  <p class="lead up" style="--d:2">Des tests conformes à la Javadoc ne peuvent pas tuer le mutant qui <b>corrige</b> un bug : sur ce point, le mutant fait ce que la spécification demande. Un survivant face à de bons tests est donc un <b>indice de bug</b>.</p>
+  <div class="codebox up" style="--d:3; font-size:22px;">
+    <span class="c">// ValidateurIban — Javadoc : « Longueur comprise entre 15 (Norvège) et 34 caractères inclus. »</span><br>
+    <span class="bad">- if (normalise.length() &lt;= LONGUEUR_MIN || ...)</span>   <span class="c">// un IBAN de 15 caractères est refusé</span><br>
+    <span class="good">+ if (normalise.length() &lt;&nbsp; LONGUEUR_MIN || ...)</span>   <span class="c">// le mutant survivant = la correction</span>
+  </div>
+  <div class="grid3" style="margin-top:6px;">
+    <div class="card up" style="--d:4"><span class="tag blue">1 · LOCALISATEUR</span><p class="text" style="margin-top:10px">Compare les deux lignes à la Javadoc : la ligne mutée est plus conforme → <b>MUTANT</b>, avec citation.</p></div>
+    <div class="card up" style="--d:5"><span class="tag pass">2 · EXÉCUTION</span><p class="text" style="margin-top:10px">QAgent applique la correction dans la copie : le test qui échouait <b>passe</b>.</p></div>
+    <div class="card up" style="--d:6"><span class="tag fail">3 · RAPPORT</span><p class="text" style="margin-top:10px">Bug localisé à la ligne près <b>et confirmé</b>, avec la correction proposée.</p></div>
+  </div>
+  <aside class="notes" data-title="Localisation des bugs" data-time="1 min">
+    <p>En travaillant sur la mutation, nous avons remarqué une chose intéressante. Un test conforme à la Javadoc ne peut pas tuer le mutant qui corrige un bug, puisque ce mutant fait justement ce que la spécification demande.</p>
+    <p>Exemple : le validateur d’IBAN refuse les IBAN de 15 caractères, alors que la Javadoc les accepte. Le mutant qui remplace « inférieur ou égal » par « inférieur » survit : c’est exactement la correction.</p>
+    <p>Le LOCALISATEUR le confirme d’après la Javadoc, puis QAgent applique la correction et relance le test : il passe. Le bug est localisé à la ligne près, et confirmé.</p>
+  </aside>
+</section>
+
+<!-- 15. Non-regression avec git -->
+<section class="slide">
+  <p class="kicker up">Non-régression</p>
+  <h2 class="up" style="--d:1">On teste <span class="hl">ce qui a changé</span></h2>
+  <p class="lead up" style="--d:2">À chaque modification, il faut vérifier qu’on n’a rien cassé. QAgent lit l’historique git et ne traite que les classes ajoutées ou modifiées.</p>
+  <svg viewBox="0 0 1400 200" width="1400" height="200" aria-label="Historique git : commits poussés et non poussés">
+    <line x1="80" y1="100" x2="1320" y2="100" stroke="#94A3B8" stroke-width="4"/>
+    <g class="pop" style="--d:3"><circle cx="160" cy="100" r="22" fill="#94A3B8"/><text x="160" y="160" text-anchor="middle" font-size="19" fill="#33445E">init</text></g>
+    <g class="pop" style="--d:4"><circle cx="420" cy="100" r="22" fill="#94A3B8"/><text x="420" y="160" text-anchor="middle" font-size="19" fill="#33445E">feat: panier</text></g>
+    <g class="pop" style="--d:5"><circle cx="680" cy="100" r="22" fill="#2B6CB0"/><text x="680" y="160" text-anchor="middle" font-size="19" fill="#33445E">origin/master</text><text x="680" y="55" text-anchor="middle" font-size="17" fill="#2B6CB0">déjà sur GitHub</text></g>
+    <g class="pop" style="--d:6"><circle cx="940" cy="100" r="22" fill="#16A34A"/><text x="940" y="160" text-anchor="middle" font-size="19" fill="#33445E">fix: remise</text></g>
+    <g class="pop" style="--d:7"><circle cx="1200" cy="100" r="22" fill="#16A34A"/><text x="1200" y="160" text-anchor="middle" font-size="19" fill="#33445E">feat: code promo</text></g>
+    <rect class="fade" style="--d:8" x="860" y="30" width="420" height="40" rx="10" fill="#DCFCE7"/>
+    <text class="fade" style="--d:8" x="1070" y="57" text-anchor="middle" font-size="18" font-weight="700" fill="#15803D">pas encore poussés → testés avant le push</text>
+  </svg>
+  <div class="grid3">
+    <div class="card up" style="--d:4"><span class="mono" style="font-weight:700">maxCommits</span><p class="small" style="margin-top:8px">les N derniers commits (au plus 50 par défaut)</p></div>
+    <div class="card up" style="--d:5"><span class="mono" style="font-weight:700">since</span><p class="small" style="margin-top:8px">seulement les commits après une date</p></div>
+    <div class="card up" style="--d:6; border-color:#86EFAC"><span class="mono" style="font-weight:700">unpushedOnly</span><p class="small" style="margin-top:8px">seulement les commits <b>pas encore poussés</b> : on vérifie juste avant <span class="mono">git push</span></p></div>
+  </div>
+  <aside class="notes" data-title="Non-régression" data-time="45 s">
+    <p>Les tests de non-régression vérifient qu’une modification n’a rien cassé. QAgent s’appuie donc sur l’historique git et ne teste que les classes ajoutées ou modifiées.</p>
+    <p>On peut choisir la fenêtre : les derniers commits, les commits après une date, ou, notre option préférée, seulement les commits <b>pas encore poussés</b>. On lance alors QAgent juste avant le git push, sur ce qu’on s’apprête à partager.</p>
+    <p>Le code est toujours lu au commit analysé : les modifications non commitées sont ignorées.</p>
+  </aside>
+</section>
+
+<!-- 16. Ce que produit QAgent -->
+<section class="slide">
+  <p class="kicker up">Le résultat</p>
+  <h2 class="up" style="--d:1">Ce que QAgent <span class="hl">livre</span></h2>
+  <div class="row" style="flex:1; gap:40px; align-items:center;">
+    <div class="codebox up" style="--d:2; font-size:21px; width:720px; line-height:1.8;">
+      qagent-output/panier-demo/&lt;date&gt;/<br>
+      ├── <span class="good">unit/</span>, <span class="good">integration/</span> <span class="c">tests valides</span><br>
+      ├── <span class="bad">suspected-bugs/</span> <span class="c">tests qui révèlent un bug</span><br>
+      ├── <span class="n">rejected/</span> <span class="c">tests non corrigés + erreur</span><br>
+      ├── <span class="k">to-review/</span> <span class="c">versions complètes à relire</span><br>
+      └── report/<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;├── qagent-report.md <span class="c">rapport lisible</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;└── qagent-report.json
+    </div>
+    <div class="grow" style="display:flex; flex-direction:column; gap:12px;">
+      <div class="card up" style="--d:3; display:flex; gap:14px; align-items:center;"><span class="tag pass">PASSED</span><p class="small">compile et passe : à copier dans le projet</p></div>
+      <div class="card up" style="--d:4; display:flex; gap:14px; align-items:center;"><span class="tag fail">SUSPECTED_BUG</span><p class="small">échoue à cause du code : à lire en premier</p></div>
+      <div class="card up" style="--d:5; display:flex; gap:14px; align-items:center;"><span class="tag warn">FAILED</span><p class="small">n’a pas pu être corrigé : gardé avec l’erreur</p></div>
+      <div class="card up" style="--d:6"><b style="font:700 21px var(--head)">Le rapport, pour chaque classe</b><p class="small" style="margin-top:6px">statut, corrections, couverture, score de mutation, bugs suspectés avec la phrase de la Javadoc violée, et ligne du bug avec sa correction</p></div>
+    </div>
+  </div>
+  <aside class="notes" data-title="Ce que QAgent livre" data-time="45 s">
+    <p>À la fin, QAgent écrit un dossier de sortie. Les tests valides, à copier dans le projet. Les tests qui révèlent un bug, à lire en premier. Les tests qu’il n’a pas su corriger, avec leur erreur. Et les versions complètes à relire.</p>
+    <p>Le rapport donne, pour chaque classe : le statut, la couverture, le score de mutation, et surtout les bugs suspectés, avec la phrase de la Javadoc violée et, quand c’est possible, la ligne fautive avec sa correction.</p>
+  </aside>
+</section>
+
+<!-- 17. Architecture et technologies -->
+<section class="slide">
+  <p class="kicker up">La réalisation</p>
+  <h2 class="up" style="--d:1">Architecture <span class="hl">hexagonale</span>, LLM interchangeable</h2>
+  <div class="row" style="flex:1; gap:40px; align-items:center;">
+    <svg viewBox="0 0 640 520" width="640" height="520" aria-label="Architecture hexagonale : domaine, application, infrastructure">
+      <polygon class="pop" style="--d:2" points="320,10 600,140 600,380 320,510 40,380 40,140" fill="#EEF2F7" stroke="#94A3B8" stroke-width="2.5"/>
+      <polygon class="pop" style="--d:3" points="320,95 510,185 510,335 320,425 130,335 130,185" fill="#DBEAFE" stroke="#2B6CB0" stroke-width="2.5"/>
+      <polygon class="pop" style="--d:4" points="320,180 420,228 420,292 320,340 220,292 220,228" fill="#0B1B33"/>
+      <text x="320" y="268" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">domaine</text>
+      <text x="320" y="292" text-anchor="middle" font-size="15" fill="#9FB6D3">modèles, règles</text>
+      <text x="320" y="150" text-anchor="middle" font-size="22" font-weight="700" fill="#1D4ED8" class="fade" style="--d:5">application</text>
+      <text x="320" y="176" text-anchor="middle" font-size="15" fill="#33445E" class="fade" style="--d:5">pipeline, agents, ports</text>
+      <text x="320" y="60" text-anchor="middle" font-size="22" font-weight="700" fill="#33445E" class="fade" style="--d:6">infrastructure</text>
+      <g font-size="16" fill="#33445E" class="fade" style="--d:7">
+        <text x="70" y="250">REST</text><text x="70" y="275">JGit</text>
+        <text x="520" y="250">Maven</text><text x="520" y="275">JaCoCo · PIT</text>
+        <text x="235" y="460">Ollama · Groq · Gemini</text>
+      </g>
+    </svg>
+    <div class="grow" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card up" style="--d:3"><b style="font:700 22px var(--head)">Java 17 · Spring Boot 3</b><p class="small">API REST + Swagger, JGit pour l’historique, JavaParser pour lire et réparer le code</p></div>
+      <div class="card up" style="--d:4"><b style="font:700 22px var(--head)">JUnit 5 · Mockito · Spring Boot Test</b><p class="small">les tests générés, unitaires et d’intégration</p></div>
+      <div class="card up" style="--d:5"><b style="font:700 22px var(--head)">Maven · JaCoCo · PIT</b><p class="small">exécution réelle, couverture, mutation, sans modifier le projet testé</p></div>
+      <div class="card up" style="--d:6"><b style="font:700 22px var(--head)">LLM : Ollama local, Groq, Gemini</b><p class="small">changer de fournisseur = un adaptateur ; le reste du code ne bouge pas</p></div>
+      <p class="small up" style="--d:7">Un agent de test doit être testé : QAgent a sa propre suite de tests unitaires et d’intégration.</p>
+    </div>
+  </div>
+  <aside class="notes" data-title="La réalisation" data-time="45 s">
+    <p>Côté réalisation : Java 17 et Spring Boot 3, en architecture hexagonale. Le domaine au centre, l’application avec le pipeline et les agents, et autour l’infrastructure : l’API REST, git, Maven, JaCoCo, PIT et les modèles de langage.</p>
+    <p>Intérêt concret : passer d’un modèle local à un service en ligne n’a demandé qu’un nouvel adaptateur, le reste du code n’a pas bougé.</p>
+    <p>Et comme un agent de test doit lui-même être fiable, QAgent a sa propre suite de tests.</p>
+  </aside>
+</section>
+
+<!-- 19. Fin -->
+<section class="slide dark" style="justify-content:center; align-items:center; text-align:center; gap:26px;">
+  <div class="up" style="background:#FFFFFF; border-radius:22px; padding:12px 18px;">
+    <img src="data:image/png;base64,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" alt="Logo de l’ENISo" style="height:110px; display:block;">
+  </div>
+  <h1 class="up" style="--d:1; font-size:150px;">Merci</h1>
+  <p class="lead up" style="--d:2; color:#C9D8EC; font-size:32px; max-width:1100px;">Le LLM <b style="color:#fff">propose</b>, la Javadoc <b style="color:#fff">décide</b>,<br>l’exécution <b style="color:#4ADE80">prouve</b>.</p>
+  <div class="row up" style="--d:3; gap:14px; justify-content:center;">
+    <span class="tag pass" style="font-size:16px; padding:8px 16px;">✓ tests exécutés</span>
+    <span class="tag blue" style="font-size:16px; padding:8px 16px;">oracle : la spécification</span>
+    <span class="tag fail" style="font-size:16px; padding:8px 16px;">bugs trouvés</span>
+  </div>
+  <p class="up" style="--d:4; font:700 30px var(--head); color:#4ADE80; margin:10px 0 0;">Questions ?</p>
+  <aside class="notes" data-title="Fin" data-time="15 s + démo">
+    <p>Pour résumer QAgent en une phrase : le LLM propose, la Javadoc décide, et l’exécution prouve.</p>
+    <p><i>[si démo]</i> Lancer QAgent sur panier-demo, ouvrir suspected-bugs/ et le rapport : chaque bug avec la règle de la Javadoc violée et, si possible, la ligne fautive.</p>
+    <p>Merci de votre attention, nous sommes prêts pour vos questions.</p>
+    <p class="np-tip">Questions probables :
+      <b>Pourquoi ne pas laisser le juge lire le code ?</b> Il donnerait toujours raison au code : c’est le problème de l’oracle.
+      <b>Et sans Javadoc ?</b> QAgent ne peut que figer le comportement actuel ; la spécification est indispensable.
+      <b>Un test qui échoue, c’est un échec ?</b> Non : s’il suit la spécification, il révèle un bug, c’est le but.
+      <b>Le code est-il envoyé sur Internet ?</b> Avec Groq ou Gemini oui ; avec Ollama tout reste en local.</p>
+  </aside>
+</section>
+
+</div>
+
+<div class="bar" id="bar"></div>
+<div class="count" id="count"></div>
+<div class="help" id="help">← → naviguer · F plein écran · N notes</div>
+<div class="notes-panel" id="notes" hidden>
+  <div class="np-head"><span><b id="np-title"></b> &nbsp;<span id="np-pos"></span></span><span id="np-time"></span><span>N : masquer</span></div>
+  <div class="np-body" id="np-body"></div>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById("stage");
+  const slides = [...document.querySelectorAll(".slide")];
+  const bar = document.getElementById("bar");
+  const count = document.getElementById("count");
+  const notes = document.getElementById("notes");
+  let current = 0;
+
+  function fit() {
+    const height = notes.hidden ? innerHeight : innerHeight - notes.offsetHeight;
+    stage.style.setProperty("--s", Math.min(innerWidth / 1600, height / 900));
+    stage.style.top = (height / 2) + "px";
+  }
+
+  function renderNotes() {
+    const aside = slides[current].querySelector("aside.notes");
+    document.getElementById("np-title").textContent = aside ? aside.dataset.title : "";
+    document.getElementById("np-pos").textContent = (current + 1) + " / " + slides.length;
+    document.getElementById("np-time").textContent = aside ? "≈ " + aside.dataset.time : "";
+    const body = document.getElementById("np-body");
+    body.innerHTML = aside ? aside.innerHTML : "";
+    body.scrollTop = 0;
+  }
+
+  function toggleNotes() {
+    notes.hidden = !notes.hidden;
+    fit();
+    try { localStorage.setItem("qagent-notes", notes.hidden ? "0" : "1"); } catch (e) { /* stockage indisponible */ }
+  }
+
+  function countUp(slide) {
+    slide.querySelectorAll("[data-count]").forEach(el => {
+      const target = Number(el.dataset.count);
+      const start = performance.now() + 300;
+      el.textContent = "0";
+      const step = now => {
+        const t = Math.max(0, Math.min(1, (now - start) / 1200));
+        el.textContent = Math.round(target * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  function show(index) {
+    index = Math.max(0, Math.min(slides.length - 1, index));
+    slides[current].classList.remove("active");
+    current = index;
+    const slide = slides[current];
+    void slide.offsetWidth;            // rejoue les animations CSS
+    slide.classList.add("active");
+    countUp(slide);
+    bar.style.width = ((current + 1) / slides.length * 100) + "%";
+    count.textContent = current + 1;
+    renderNotes();
+    history.replaceState(null, "", "#" + (current + 1));
+  }
+
+  document.addEventListener("keydown", e => {
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); show(current + 1); }
+    else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(current - 1); }
+    else if (e.key === "Home") show(0);
+    else if (e.key === "End") show(slides.length - 1);
+    else if (e.key === "n" || e.key === "N") toggleNotes();
+    else if (e.key === "f" || e.key === "F") {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.();
+    }
+  });
+  notes.addEventListener("click", e => e.stopPropagation());
+  notes.addEventListener("touchend", e => e.stopPropagation());
+  document.addEventListener("click", e => show(current + (e.clientX > innerWidth / 3 ? 1 : -1)));
+  let touchX = null;
+  document.addEventListener("touchstart", e => { touchX = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener("touchend", e => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+    touchX = null;
+  });
+  addEventListener("resize", fit);
+  setTimeout(() => document.getElementById("help").style.opacity = 0, 4000);
+
+  try { notes.hidden = localStorage.getItem("qagent-notes") !== "1"; } catch (e) { notes.hidden = true; }
+  fit();
+  const start = parseInt(location.hash.slice(1), 10);
+  slides[0].classList.add("active");
+  show(Number.isFinite(start) ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>

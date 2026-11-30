@@ -28,7 +28,16 @@ Verite terrain : `panier-oracle/` (un test par bug) et `panier-oracle/correction
 
 **4 bugs sur 4 detectes** en moins de 2 minutes, 3 fichiers de test sur 3 compilent (essai 23 de `docs/RESULTATS.md`).
 
-## Lancer la demo
+## Lancer la demo en une commande (soutenance)
+
+```bash
+powershell -ExecutionPolicy Bypass -File demo\lancer-demo.ps1
+```
+
+Le script cree `panier-demo` s'il n'existe pas, demarre QAgent (profil `groq`, ou `-Profil gemini` / `-Profil dev`)
+dans une fenetre a part, analyse le projet, affiche le resume en couleur et ouvre `suspected-bugs/` et le rapport.
+
+## Lancer la demo etape par etape
 
 ```bash
 powershell -ExecutionPolicy Bypass -File demo\init-panier.ps1
