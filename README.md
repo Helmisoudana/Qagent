@@ -50,7 +50,13 @@ Petit GPU : profil `dev` (`--spring.profiles.active=dev`, modele 3b, plus rapide
 
 ## Generer les tests
 
-Exemple sur le projet de demonstration `demo/banque-app` (9 bugs injectes, voir [demo/README.md](demo/README.md)) :
+Deux projets de demonstration :
+
+- **`demo/panier-app`** (leger, recommande pour une demo) : Java pur, 4 classes, 4 bugs, environ 2 minutes avec Groq.
+  Voir [demo/PANIER-BUGS.md](demo/PANIER-BUGS.md) ; depot cree par `demo\init-panier.ps1`.
+- **`demo/banque-app`** (complet) : Spring Boot, 9 bugs, environ 17 minutes. Voir [demo/README.md](demo/README.md).
+
+Exemple sur banque-app :
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/qagent/generate -H "Content-Type: application/json" -d "{\"repositoryPath\": \"C:/Users/<vous>/Desktop/banque-demo\", \"mode\": \"SINGLE\"}"
@@ -63,6 +69,7 @@ curl -X POST http://localhost:8080/api/v1/qagent/generate -H "Content-Type: appl
 | `generateUnit` / `generateIntegration` | `true` | Types de tests a produire |
 | `include` | tous | Fichiers a traiter, ex. `["CompteService.java"]` |
 | `maxCommits` / `ref` | `50` / `HEAD` | Historique lu |
+| `unpushedOnly` | `false` | Seulement les commits **pas encore pousses** (`git log origin/<branche>..HEAD`) : a lancer avant un `git push` |
 
 Swagger UI : http://localhost:8080/swagger-ui.html
 

@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/panier/Panier.java b/src/main/java/com/demo/panier/Panier.java
+index 78620fc..172d3ed 100644
+--- a/src/main/java/com/demo/panier/Panier.java
++++ b/src/main/java/com/demo/panier/Panier.java
+@@ -48,7 +48,7 @@ public class Panier {
+     public BigDecimal total() {
+         BigDecimal total = BigDecimal.ZERO;
+         for (Article article : articles.values()) {
+-            total = total.add(article.prix());
++            total = total.add(article.prix().multiply(BigDecimal.valueOf(quantites.get(article.nom()))));
+         }
+         return total.setScale(2, RoundingMode.HALF_UP);
+     }

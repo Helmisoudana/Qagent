@@ -120,6 +120,7 @@ def main():
     args = parser.parse_args()
 
     run_dir = args.run_dir.resolve()
+    args.demo, args.patches = args.demo.resolve(), args.patches.resolve()
     if not run_dir.is_dir():
         sys.exit(f"Dossier introuvable : {run_dir}")
     started = time.time()

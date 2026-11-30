@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/panier/ValidateurCodePromo.java b/src/main/java/com/demo/panier/ValidateurCodePromo.java
+index c6e2f27..bf62e65 100644
+--- a/src/main/java/com/demo/panier/ValidateurCodePromo.java
++++ b/src/main/java/com/demo/panier/ValidateurCodePromo.java
+@@ -13,7 +13,7 @@ public class ValidateurCodePromo {
+         if (code == null) {
+             return false;
+         }
+-        String normalise = code.strip();
++        String normalise = code.strip().toUpperCase(java.util.Locale.ROOT);
+         return normalise.matches("PROMO\\d{3}");
+     }
+ }

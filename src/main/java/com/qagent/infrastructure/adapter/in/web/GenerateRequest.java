@@ -20,5 +20,7 @@ public record GenerateRequest(
         Boolean generateUnit,
         Boolean generateIntegration,
         List<String> include,
-        Boolean execute) {
+        Boolean execute,
+        // Seulement les commits pas encore pousses (git log origin/<branche>..HEAD)
+        Boolean unpushedOnly) {
 }

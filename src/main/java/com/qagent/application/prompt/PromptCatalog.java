@@ -31,6 +31,19 @@ public final class PromptCatalog {
     private static final String SIZE_RULE = "- Keep the file SHORT: at most 8 test methods, at most 5 rows per "
             + "@CsvSource or @ValueSource, under 150 lines. Prefer a few meaningful cases (nominal, limits, errors).";
 
+    /**
+     * Oracle : les valeurs attendues viennent de la specification, jamais du code (sinon le test fige le bug).
+     * Exemples et valeurs limites de la specification testes exactement (classes d'equivalence, valeurs limites).
+     */
+    static final String ORACLE_RULE = """
+            - ORACLE: the expected values come ONLY from the specification (Javadoc and comments), NEVER from what
+              the implementation does. If the code seems to disagree with the specification, the test MUST still
+              expect what the specification says: such a failing test reveals a bug, it is the goal.
+            - Test EVERY example written in the specification with exactly the result it gives
+              (an example called valid must be accepted, "a -> b" means the result for a is b).
+            - Test EVERY limit of every rule exactly: the limit itself and the values just below and just above
+              (e.g. "at least 1": test 0 and 1; "from 50 to 100 inclusive": test 49.99, 50, 100 and 100.01).""";
+
     private PromptCatalog() {
     }
 
@@ -362,11 +375,12 @@ public final class PromptCatalog {
                     - NEVER mock the class under test, enums, records, DTOs or value objects (BigDecimal, String...):
                       use real instances and real enum constants.
                     - Cover nominal cases, edge cases, null / empty inputs and every exception path.
+                    %s
                     - Use @ParameterizedTest when several inputs share the same behaviour.
                     - Name tests should_<expectedResult>_when_<condition> and use Given / When / Then comments.
                     - No network, no database, no filesystem, no Thread.sleep.
                     %s
-                    - Output the full file with all imports.""".formatted(SIZE_RULE);
+                    - Output the full file with all imports.""".formatted(ORACLE_RULE.strip(), SIZE_RULE);
         }
         String specific = switch (kind) {
             case CONTROLLER -> "Use @WebMvcTest(<Controller>.class) with MockMvc and @MockBean for the use cases / ports. "
@@ -387,7 +401,8 @@ public final class PromptCatalog {
                 - Use @ActiveProfiles("test") when a Spring context is started.
                 - Tests must be independent, deterministic and clean up their data.
                 - Name tests should_<expectedResult>_when_<condition>.
+                %s
                 - %s
-                - Output the full file with all imports.""".formatted(specific, SIZE_RULE.substring(2));
+                - Output the full file with all imports.""".formatted(specific, ORACLE_RULE.strip(), SIZE_RULE.substring(2));
     }
 }

@@ -23,6 +23,8 @@ demo/
 | `CompteService` | Ouverture, depot, retrait, virement, mouvements | Unitaire (Mockito) + integration |
 | `CompteController` + `GestionErreurs` | API REST `/api/comptes` | Integration (`@WebMvcTest`) |
 
+> Une demo plus legere existe : **panier-app** (Java pur, 4 bugs, ~2 min), voir [PANIER-BUGS.md](PANIER-BUGS.md).
+
 Les regles metier sont ecrites dans la Javadoc de chaque classe : c'est la specification que l'agent doit verifier.
 
 ## Lancer la demo

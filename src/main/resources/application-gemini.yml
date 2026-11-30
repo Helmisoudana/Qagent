@@ -1,0 +1,24 @@
+# Auteur : helmi soudana / QAgent
+# Profil gemini : modeles Google Gemini par leur API compatible OpenAI. Activer avec --spring.profiles.active=gemini
+#
+# La cle n'est JAMAIS ecrite dans ce fichier. Fichier local qagent-secrets-gemini.properties a la racine
+# (ignore par git), une ligne :
+#   qagent.openai.api-key=<votre cle Gemini>
+# Le code des classes analysees est envoye a Google : a reserver aux projets non confidentiels.
+spring:
+  config:
+    import: optional:file:./qagent-secrets-gemini.properties
+
+qagent:
+  provider: openai
+  default-mode: SINGLE
+  openai:
+    base-url: https://generativelanguage.googleapis.com/v1beta/openai
+    # Liste des modeles du compte : GET https://generativelanguage.googleapis.com/v1beta/openai/models
+    # 2026-11-30 : rapide (~1,6 s) et disponible sur l'offre gratuite ; 3.5-flash trop souvent surcharge (503)
+    default-model: gemini-3-flash-preview
+    timeout-seconds: 300
+    # Offre gratuite : debit limite (HTTP 429), on attend et on reessaie
+    max-retries: 6
+    retry-backoff-millis: 10000
+    max-tokens: 8192

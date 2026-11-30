@@ -53,7 +53,8 @@ public class QAgentController {
                 mode,
                 types,
                 request.include(),
-                request.execute() != null ? request.execute() : properties.execution().enabled());
+                request.execute() != null ? request.execute() : properties.execution().enabled(),
+                Boolean.TRUE.equals(request.unpushedOnly()));
 
         return GenerateResponse.from(generateTests.generate(command));
     }

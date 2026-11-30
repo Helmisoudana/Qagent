@@ -15,6 +15,8 @@ import com.qagent.domain.model.TestType;
 import com.qagent.infrastructure.adapter.out.parser.JavaParserTypeAnalyzer;
 import com.qagent.infrastructure.adapter.out.parser.JavaSignatureExtractor;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.RefUpdate;
+import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -148,6 +150,48 @@ class JGitAdaptersIT {
         SourceUnit unit = reader.read(repo, second.getName(), SERVICE).orElseThrow();
 
         assertThat(unit.dependencies()).isEmpty();
+    }
+
+    @Test
+    void should_read_only_the_commits_not_yet_pushed() throws Exception {
+        trackRemoteBranchAt(first);
+
+        GitHistory unpushed = history.readHistory(unpushedCommand());
+
+        assertThat(unpushed.commits()).extracting(c -> c.message()).containsExactly("second");
+    }
+
+    @Test
+    void should_read_no_commit_when_everything_is_pushed() throws Exception {
+        trackRemoteBranchAt(second);
+
+        assertThat(history.readHistory(unpushedCommand()).commits()).isEmpty();
+    }
+
+    @Test
+    void should_explain_when_the_branch_was_never_pushed() {
+        assertThatThrownBy(() -> history.readHistory(unpushedCommand()))
+                .isInstanceOf(QAgentException.class)
+                .hasMessageContaining("no remote branch")
+                .hasMessageContaining("maxCommits");
+    }
+
+    /** Simule un depot pousse jusqu'au commit donne : origin/main existe et la branche main la suit. */
+    private void trackRemoteBranchAt(RevCommit pushed) throws Exception {
+        RefUpdate update = git.getRepository().updateRef("refs/remotes/origin/main");
+        update.setNewObjectId(pushed);
+        update.forceUpdate();
+        StoredConfig config = git.getRepository().getConfig();
+        config.setString("remote", "origin", "url", "https://example.com/demo.git");
+        config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*");
+        config.setString("branch", "main", "remote", "origin");
+        config.setString("branch", "main", "merge", "refs/heads/main");
+        config.save();
+    }
+
+    private GenerationCommand unpushedCommand() {
+        return new GenerationCommand(repo, "HEAD", 50, null, AgentMode.SINGLE, Set.of(TestType.UNIT), List.of(),
+                false, true);
     }
 
     private GenerationCommand command(Path path, String ref) {

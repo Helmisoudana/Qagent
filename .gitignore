@@ -7,4 +7,4 @@ qagent-output/
 .DS_Store
 .claude/
 # Cles d API locales (jamais dans le depot)
-qagent-secrets.properties
+qagent-secrets*.properties

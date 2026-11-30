@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/panier/CalculateurRemise.java b/src/main/java/com/demo/panier/CalculateurRemise.java
+index 24a07ed..f011c46 100644
+--- a/src/main/java/com/demo/panier/CalculateurRemise.java
++++ b/src/main/java/com/demo/panier/CalculateurRemise.java
+@@ -28,7 +28,7 @@ public class CalculateurRemise {
+         BigDecimal taux;
+         if (montant.compareTo(SEUIL_BAS) < 0) {
+             taux = BigDecimal.ZERO;
+-        } else if (montant.compareTo(SEUIL_HAUT) >= 0) {
++        } else if (montant.compareTo(SEUIL_HAUT) > 0) {
+             taux = TAUX_HAUT;
+         } else {
+             taux = TAUX_BAS;

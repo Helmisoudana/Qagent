@@ -1,0 +1,13 @@
+diff --git a/src/main/java/com/demo/panier/Panier.java b/src/main/java/com/demo/panier/Panier.java
+index 78620fc..8f08cd5 100644
+--- a/src/main/java/com/demo/panier/Panier.java
++++ b/src/main/java/com/demo/panier/Panier.java
+@@ -26,7 +26,7 @@ public class Panier {
+         if (article == null) {
+             throw new IllegalArgumentException("Article obligatoire");
+         }
+-        if (quantite < 0) {
++        if (quantite < 1) {
+             throw new IllegalArgumentException("La quantite doit etre d'au moins 1");
+         }
+         articles.put(article.nom(), article);

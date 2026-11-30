@@ -570,3 +570,61 @@ les tests livres mais **invisibles pour QAgent** (ni JUGE, ni mutation : score "
 
 Corrige : motif `-Dtest=XxxTest*` (aussi pour JaCoCo et `-DtargetTests` de PIT), lecture de tous les rapports
 `TEST-XxxTest$*.xml`, et **une execution sans aucun test n'est jamais PASSED**. Teste avec le vrai Maven.
+
+## Essai 21 : grand test final (Groq, classes @Nested executees)
+
+| Parametre | Valeur |
+|---|---|
+| Modele | `openai/gpt-oss-120b` sur Groq, tous les roles, mode SINGLE |
+| Classes | les 6 classes metier de banque-app, unitaires + integration |
+| Lancement | `qagent-output/banque-demo/20261130-120232` |
+| Duree | 17 min 37 s (attentes dues a la limite gratuite de 8000 tokens/min) |
+
+| Mesure | Resultat |
+|---|---|
+| Fichiers generes / qui compilent | 12 / **11** |
+| Methodes de test | 97 |
+| PASSED / SUSPECTED_BUG / COMPILE_ERROR | 6 / 5 / 1 |
+| Bugs detectes (oracle) | **B2, B4, B5** (3/9) |
+| Bugs signales par QAgent lui-meme | B2, B4, B5 + 1 a verifier (`CompteController` : NullPointerException au lieu de 400) |
+| Emplacements de bugs justes | **B1, B5 (confirme), B6** |
+| Bugs trouves ou localises | **5/9** (B1, B2, B4, B5, B6) |
+
+Grace a la correction des classes `@Nested`, B2 et B4 sont maintenant **signales par QAgent** (essai 20 : trouves
+mais invisibles). Non atteints : B3 et B8 (`virer`, pieges Java `Long` et `BigDecimal.equals`), B7
+(`derniersMouvements`), B9 (HTTP 404, test d'integration du controleur).
+
+## Essais 22 et 23 : demo legere panier-app (4 bugs), regle d'oracle dans le prompt
+
+| Essai | Lancement | Prompt de l'ecrivain | Compilent | Bugs detectes | Duree |
+|---|---|---|---|---|---|
+| 22 | `qagent-output/panier-demo/20261130-130118` | sans regle d'oracle | 3/3 | B1, B3 (2/4) | 1 min 26 s |
+| 23 | `qagent-output/panier-demo/20261130-130653` | **avec regle d'oracle** | 3/3 | **B1, B2, B3, B4 (4/4)** | 1 min 49 s |
+
+Pourquoi l'essai 22 manquait B2 et B4 :
+
+- **B4 (oracle copie sur le code)** : la Javadoc cite `promo123` comme exemple valide, mais le test genere attendait
+  `false` avec le commentaire "implementation is case-sensitive". Le modele a lu le code et fige le bug ; le test
+  passait, donc le JUGE ne l'a jamais vu.
+- **B2 (valeur limite oubliee)** : regle "quantite d'au moins 1", le test essayait -1 mais jamais 0.
+
+Correction : regle d'**oracle** ajoutee aux prompts des ecrivains (unitaires et integration) : valeurs attendues
+tirees de la specification uniquement, jamais du code ; chaque exemple de la specification teste ; chaque limite
+testee exactement (la limite, juste en dessous, juste au-dessus). C'est l'application directe du cours
+(probleme de l'oracle, valeurs limites).
+
+Essai 23 : **4/4 bugs detectes et signales par QAgent**. Sur 7 cas en echec, 6 revelent un bug ; 1 cas est faux
+(`CalculateurRemiseTest`, 100,01 EUR -> 5,00 attendu au lieu de 10,00), range dans la meme methode parametree
+qu'un vrai cas de B1 : limite connue, une methode est jugee en bloc.
+
+## Essai 24 : Gemini (gemini-3-flash-preview) sur panier-app
+
+| Modele (panier-app, prompt avec regle d'oracle) | Compilent | Bugs detectes | Cas faux | Duree |
+|---|---|---|---|---|
+| Groq `openai/gpt-oss-120b` (essai 23) | 3/3 | **4/4** | 1 | **1 min 49 s** |
+| Gemini `gemini-3-flash-preview` (essai 24, `20261130-142413`) | 2/3 | 3/4 (B2, B3, B4) | **0** | 4 min 30 s |
+| Gemini `gemini-3.5-flash` | - | - | - | arrete apres 30 min : surcharge (HTTP 503) et timeouts |
+
+Gemini 3 Flash : aucun cas faux (les 4 echecs revelent un bug), mais B1 manque car `CalculateurRemiseTest` ne compile
+pas (reponse coupee : "reached end of file"). Les citations du JUGE sont tronquees ("La casse est ignoree et") mais
+existent dans la specification, donc acceptees.
