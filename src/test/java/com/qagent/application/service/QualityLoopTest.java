@@ -190,6 +190,29 @@ class QualityLoopTest {
     }
 
     @Test
+    void should_reject_every_change_of_a_line_when_the_localizer_approves_contradictory_changes() {
+        // Cas reel de l'essai 17 : MUTANT approuve pour "< 0" et pour "> 0" sur la meme ligne.
+        SourceUnit interets = new SourceUnit("src/main/java/x/CalculateurInterets.java", "x", "CalculateurInterets",
+                "class CalculateurInterets {\n  BigDecimal interets(BigDecimal solde) {\n    if (solde == null || solde.signum() <= 0) {\n      return ZERO;\n    }\n  }\n}",
+                SourceKind.OTHER, true, "", "/** Un solde nul ou negatif ne rapporte rien : resultat 0.00. */");
+        SurvivingMutant boundary = new SurvivingMutant("interets", 3, "org.pitest.ConditionalsBoundaryMutator",
+                "changed conditional boundary", "SURVIVED");
+        SurvivingMutant negated = new SurvivingMutant("interets", 3, "org.pitest.NegateConditionalsMutator",
+                "negated conditional", "SURVIVED");
+        GeneratedTest test = GeneratedTest.of(interets, TestType.UNIT, "class CalculateurInteretsTest {}", List.of())
+                .withExecution(TestStatus.PASSED, 0, List.of(), "", List.of());
+        when(analyzer.coverage(WS, test, interets)).thenReturn(COVERAGE);
+        when(analyzer.mutation(WS, test, interets)).thenReturn(new MutationResult(1, 3, List.of(boundary, negated)));
+        when(llm.chat(eq(AgentRole.LOCALIZER), anyString(), anyString())).thenReturn(
+                "MUTANT\nQUOTE: \"Un solde nul ou negatif ne rapporte rien : resultat 0.00.\"\nbecause.");
+
+        GeneratedTest result = new QualityLoop(llm, analyzer, executionLoop, true, true, 0, 5)
+                .measureAndImprove(WS, interets, test);
+
+        assertThat(result.quality().bugLocations()).isEmpty();
+    }
+
+    @Test
     void should_reject_a_localization_whose_quote_is_invented() {
         SourceUnit fees = new SourceUnit("src/main/java/x/Fees.java", "x", "Fees",
                 "class Fees {\n  int fee(int a) {\n    return a / 100;\n  }\n}", SourceKind.OTHER, true, "",

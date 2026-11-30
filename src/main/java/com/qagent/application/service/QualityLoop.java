@@ -27,8 +27,10 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Mesure la qualite d'un test valide et l'ameliore avec l'analyse de mutation.
@@ -179,7 +181,23 @@ public class QualityLoop {
                 localize(source, spec, mutant, original, mutated).ifPresent(locations::add);
             }
         }
-        return locations;
+        return consistent(source, locations);
+    }
+
+    /**
+     * Une ligne n'a qu'une seule correction : si le LOCALISATEUR approuve plusieurs variantes differentes de
+     * la meme ligne (ex. "< 0" et "> 0"), il se contredit et toutes ses reponses pour cette ligne sont rejetees.
+     */
+    private static List<BugLocation> consistent(SourceUnit source, List<BugLocation> locations) {
+        Map<Integer, Long> perLine = locations.stream()
+                .collect(Collectors.groupingBy(BugLocation::line, Collectors.counting()));
+        perLine.forEach((line, count) -> {
+            if (count > 1) {
+                log.info("{} line {}: LOCALIZER approved {} different changes, inconsistent -> all rejected",
+                        source.className(), line, count);
+            }
+        });
+        return locations.stream().filter(b -> perLine.get(b.line()) == 1).toList();
     }
 
     private Optional<BugLocation> localize(SourceUnit source, String spec, SurvivingMutant mutant, String original,

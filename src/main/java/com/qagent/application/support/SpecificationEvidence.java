@@ -61,20 +61,65 @@ public final class SpecificationEvidence {
             return Optional.empty();
         }
         String spec = normalize(specification);
+        Polarity methodPolarity = polarityOfTest(testMethodCode);
         Matcher m = STRING_LITERAL.matcher(testMethodCode);
         while (m.find()) {
             // Une ligne de @CsvSource ("NO93 8601 1117 947, true") est aussi comparee cellule par cellule.
             List<String> candidates = new ArrayList<>();
             candidates.add(m.group(1));
             candidates.addAll(Arrays.asList(m.group(1).split(",")));
+            Polarity rowPolarity = polarityOfRow(m.group(1));
             for (String candidate : candidates) {
                 String normalized = normalize(candidate);
-                if (normalized.length() >= 8 && spec.contains(normalized)) {
+                if (normalized.length() < 8 || !spec.contains(normalized)) {
+                    continue;
+                }
+                // Le test doit attendre la meme chose que la specification pour cet exemple :
+                // un exemple "valide" de la specification teste avec isFalse() ne prouve rien.
+                Polarity specPolarity = polarityOfSentence(spec, normalized);
+                Polarity testPolarity = rowPolarity != Polarity.UNKNOWN ? rowPolarity : methodPolarity;
+                if (specPolarity != Polarity.UNKNOWN && specPolarity == testPolarity) {
                     return Optional.of(candidate.strip());
                 }
             }
         }
         return Optional.empty();
+    }
+
+    enum Polarity { POSITIVE, NEGATIVE, UNKNOWN }
+
+    private static final Pattern NEGATIVE_WORDS = Pattern.compile(
+            "invalide|invalid|refus|rejet|reject|interdit|forbidden|erreur|error|exception|incorrect");
+    private static final Pattern POSITIVE_WORDS = Pattern.compile("valide|valid|accept|correct|autoris|allowed");
+
+    /** Sens de la phrase de la specification qui cite l'exemple (texte avant l'exemple, dans la meme phrase). */
+    static Polarity polarityOfSentence(String normalizedSpec, String normalizedLiteral) {
+        int at = normalizedSpec.indexOf(normalizedLiteral);
+        if (at < 0) {
+            return Polarity.UNKNOWN;
+        }
+        int start = Math.max(normalizedSpec.lastIndexOf(". ", at), normalizedSpec.lastIndexOf("\n", at)) + 1;
+        String before = normalizedSpec.substring(Math.max(0, start), at);
+        if (NEGATIVE_WORDS.matcher(before).find()) {
+            return Polarity.NEGATIVE;
+        }
+        return POSITIVE_WORDS.matcher(before).find() ? Polarity.POSITIVE : Polarity.UNKNOWN;
+    }
+
+    /** Sens attendu par une ligne de @CsvSource : une cellule true ou false. */
+    static Polarity polarityOfRow(String row) {
+        List<String> cells = Arrays.stream(row.split(",")).map(String::strip).toList();
+        boolean t = cells.contains("true");
+        boolean f = cells.contains("false");
+        return t == f ? Polarity.UNKNOWN : t ? Polarity.POSITIVE : Polarity.NEGATIVE;
+    }
+
+    /** Sens attendu par une methode de test : assertions vraies ou fausses (inconnu si les deux). */
+    static Polarity polarityOfTest(String code) {
+        boolean positive = code.contains("isTrue()") || code.contains("assertTrue(");
+        boolean negative = code.contains("isFalse()") || code.contains("assertFalse(")
+                || code.contains("assertThrows(") || code.contains("assertThatThrownBy(");
+        return positive == negative ? Polarity.UNKNOWN : positive ? Polarity.POSITIVE : Polarity.NEGATIVE;
     }
 
     static String normalize(String text) {

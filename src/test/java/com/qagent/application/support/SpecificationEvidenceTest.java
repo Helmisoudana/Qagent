@@ -81,6 +81,47 @@ class SpecificationEvidenceTest {
     }
 
     @Test
+    void should_not_count_a_valid_example_of_the_specification_tested_as_invalid() {
+        // Faux positif reel de l'essai 17 : l'exemple valide de la specification teste avec isFalse().
+        String method = """
+                @Test
+                void estValide_tooShort_shouldReturnFalse() {
+                    String iban = "FR76 3000 6000 0112 3456 7890 189";
+                    boolean result = validateurIban.estValide(iban);
+                    assertThat(result).isFalse();
+                }
+                """;
+
+        assertThat(SpecificationEvidence.literalInSpecification(method, IBAN_SPEC)).isEmpty();
+    }
+
+    @Test
+    void should_not_count_a_valid_example_in_a_csv_row_expecting_false() {
+        String method = """
+                @CsvSource({"NO93 8601 1117 947, false"})
+                void t(String iban, boolean expected) { assertThat(v.estValide(iban)).isEqualTo(expected); }
+                """;
+
+        assertThat(SpecificationEvidence.literalInSpecification(method, IBAN_SPEC)).isEmpty();
+    }
+
+    @Test
+    void should_read_the_polarity_of_the_specification_sentence_and_of_the_test() {
+        String spec = SpecificationEvidence.normalize("Exemples invalides : XX00 1111 2222. Exemples valides : NO93 8601 1117 947.");
+
+        assertThat(SpecificationEvidence.polarityOfSentence(spec, "xx00 1111 2222"))
+                .isEqualTo(SpecificationEvidence.Polarity.NEGATIVE);
+        assertThat(SpecificationEvidence.polarityOfSentence(spec, "no93 8601 1117 947"))
+                .isEqualTo(SpecificationEvidence.Polarity.POSITIVE);
+        assertThat(SpecificationEvidence.polarityOfTest("assertTrue(x); assertFalse(y);"))
+                .isEqualTo(SpecificationEvidence.Polarity.UNKNOWN);
+        assertThat(SpecificationEvidence.polarityOfTest("assertThrows(E.class, () -> f());"))
+                .isEqualTo(SpecificationEvidence.Polarity.NEGATIVE);
+        assertThat(SpecificationEvidence.polarityOfRow("NO93 8601 1117 947, true"))
+                .isEqualTo(SpecificationEvidence.Polarity.POSITIVE);
+    }
+
+    @Test
     void should_ignore_short_literals_and_literals_absent_from_the_specification() {
         String method = """
                 void t() {

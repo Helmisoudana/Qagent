@@ -404,3 +404,30 @@ les tests figent bien le comportement actuel, pas qu'il est juste. Deux illustra
 Un test conforme a la specification ne peut pas tuer ces mutants tant qu'il doit passer sur le code bugge :
 un mutant qui survit malgre des tests forts est donc un **indice de bug**. Piste (perspective) : soumettre les
 mutants survivants au JUGE ("la version mutee respecte-t-elle mieux la specification ?") pour localiser les bugs.
+
+## Essai 17 : localisation des bugs par les mutants survivants (premiere version)
+
+| Parametre | Valeur |
+|---|---|
+| Modeles | ecrivain et FIXER 3b, JUGE et LOCALISATEUR 7b |
+| Lancement | `qagent-output/banque-demo/20261130-005736` |
+| Duree | 13 min 32 s |
+
+| Test | Statut | Lignes | Branches | Mutation |
+|---|---|---|---|---|
+| `CalculateurFraisTest` | PASSED | 100 % | 100 % | 3/6 -> 6/6 |
+| `CalculateurInteretsTest` | PASSED | 73 % | 70 % | 5/11 -> 6/11 |
+| `ValidateurIbanTest` | SUSPECTED_BUG | - | - | - (pas d'analyse de mutation : la suite n'est pas verte) |
+
+Resultat : **0 bug detecte, 4 faux positifs**, tous corriges ensuite par des controles sans IA :
+
+1. **3 faux emplacements** sur la ligne 33 de `CalculateurInterets` (`solde.signum() <= 0`) : le LOCALISATEUR a
+   approuve trois variantes **contradictoires** (`< 0`, `> 0`, `solde != null`). Une ligne n'a qu'une correction :
+   **controle de coherence** ajoute (plusieurs variantes approuvees pour une meme ligne -> toutes rejetees).
+2. **1 faux bug** : `estValide_tooShort_shouldReturnFalse` utilise l'exemple *valide* de la specification
+   (`FR76 ... 189`) mais attend `false` ; la preuve par l'exemple l'a pris pour une preuve. **Controle du sens**
+   ajoute : la phrase de la specification ("Exemples valides : ...") et le test (`isTrue()`, ligne `..., true`)
+   doivent attendre la meme chose.
+
+Limite observee : un test `SUSPECTED_BUG` n'est pas analyse par PIT (qui exige une suite verte), donc la ligne
+de B5 n'a pas pu etre localisee dans cet essai.
