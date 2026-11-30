@@ -87,6 +87,14 @@ public class MavenExecutor {
         return testFile;
     }
 
+    /**
+     * Motif Maven/PIT des tests d'une classe, classes {@code @Nested} comprises (com.x.FooTest et com.x.FooTest$Inner) :
+     * avec le seul nom de la classe, Surefire n'execute pas les classes imbriquees (essai 20 : "PASSED, 0 tests").
+     */
+    static String testPattern(GeneratedTest test) {
+        return test.qualifiedTestClassName() + "*";
+    }
+
     static String errorLines(String output) {
         return String.join("\n", output.lines().filter(l -> l.startsWith("[ERROR]")).limit(40).toList());
     }

@@ -1,0 +1,21 @@
+# Auteur : helmi soudana / QAgent
+# Profil cloud : modeles heberges par Ollama (noms en ":cloud" / "-cloud"), appeles par le meme serveur local
+# (http://localhost:11434) apres "ollama signin". Le compte Ollama doit avoir des credits ou un abonnement.
+# Activer avec --spring.profiles.active=cloud
+# Le code des classes analysees est envoye a Ollama Cloud : a reserver aux projets non confidentiels.
+qagent:
+  default-mode: SINGLE
+  ollama:
+    # Modele propose par Ollama en remplacement des modeles retires le 15/07/2026
+    default-model: glm-5.3-flash:cloud
+    timeout-seconds: 300
+    max-retries: 2
+    retry-backoff-millis: 2000
+    # Un gros modele ne tient pas sur le GPU local : plus besoin de limiter fortement la reponse
+    max-tokens: 8192
+  agents:
+    # JUGE et LOCALISATEUR restent en local : reponses tres courtes, et comparaison possible avec les essais 15 a 19
+    judge:
+      model: qwen2.5-coder:7b
+    localizer:
+      model: qwen2.5-coder:7b

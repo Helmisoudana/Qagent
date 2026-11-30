@@ -12,6 +12,7 @@ import com.qagent.infrastructure.adapter.out.ollama.OllamaDtos.Message;
 import com.qagent.infrastructure.config.QAgentProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -27,6 +28,7 @@ import java.util.Map;
 
 /** Appelle l'API locale Ollama (/api/chat). Un modele different peut etre configure par role. */
 @Component
+@ConditionalOnProperty(prefix = "qagent", name = "provider", havingValue = "ollama", matchIfMissing = true)
 public class OllamaAgentAdapter implements LlmAgentPort {
 
     private static final Logger log = LoggerFactory.getLogger(OllamaAgentAdapter.class);
@@ -89,7 +91,9 @@ public class OllamaAgentAdapter implements LlmAgentPort {
             } catch (HttpClientErrorException e) {
                 // Erreur 4xx (modele absent, requete invalide) : reessayer ne changera rien.
                 String hint = e.getStatusCode() == HttpStatus.NOT_FOUND
-                        ? " - is the model installed? run: ollama pull " + agent.model() : "";
+                        ? " - is the model installed? run: ollama pull " + agent.model()
+                        : e.getStatusCode() == HttpStatus.UNAUTHORIZED || e.getStatusCode() == HttpStatus.PAYMENT_REQUIRED
+                        ? " - cloud model: run 'ollama signin' and check the credits of the Ollama account" : "";
                 throw new QAgentException("Ollama rejected the request for role " + role
                         + " (model " + agent.model() + "): " + e.getMessage() + hint, e);
             } catch (RestClientException e) {

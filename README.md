@@ -1,117 +1,102 @@
 <!-- Auteur : helmi soudana / QAgent -->
 # QAgent
 
-Projet Spring Boot 3 / Java 17 en **architecture hexagonale** qui :
+Agent de test autonome (matiere **Test et Validation**) : il lit l'historique git d'un projet Java,
+**genere des tests** unitaires et d'integration avec un LLM, les **execute et les corrige**, mesure leur qualite
+(**couverture JaCoCo**, **analyse de mutation PIT**) et **signale les bugs** qu'ils revelent.
 
-1. lit l'historique **git** (`git log`) d'un projet cible avec JGit,
-2. retrouve les classes Java de production (`src/main/java`) ajoutees / modifiees,
-3. envoie leur code a un ou plusieurs **agents Ollama locaux**,
-4. genere les **tests unitaires** (`*Test`) et **tests d'integration** (`*IT`) dans une sortie structuree.
+Explication detaillee des agents et du pipeline : [docs/QAgent-agents-pipeline.pdf](docs/QAgent-agents-pipeline.pdf).
+Resultats des essais : [docs/RESULTATS.md](docs/RESULTATS.md).
+
+## Ce que fait QAgent
+
+1. lit les classes modifiees dans `git log` (au commit demande) ;
+2. un agent LLM ecrit les tests (JUnit 5, Mockito, Spring Boot Test) ;
+3. chaque test est compile et execute dans une copie isolee du projet (le projet cible n'est jamais modifie) ;
+4. en cas d'echec, un agent **JUGE** dit, d'apres la Javadoc seule, si c'est le test ou le code qui a tort :
+   test faux -> corrige par l'agent **FIXER** ; code faux -> **bug suspecte** ;
+5. couverture et score de mutation des tests valides ;
+6. rapport JSON et Markdown.
 
 ## Prerequis
 
-- Java 17+, Maven 3.9+
-- Ollama lance en local (`ollama serve`) et un modele telecharge, par exemple :
-  `ollama pull qwen2.5-coder:7b`
+- Java 17+ et Maven 3.9+ (le projet cible doit etre un projet Maven)
+- un LLM : **Groq** (gratuit, recommande) ou **Ollama** en local
 
 ## Lancer
 
+### Avec Groq (recommande)
+
+1. Creer une cle sur https://console.groq.com
+2. Creer a la racine le fichier `qagent-secrets.properties` (ignore par git) :
+   ```
+   qagent.openai.api-key=votre_cle
+   ```
+3. Construire et lancer :
+   ```bash
+   mvn package -DskipTests
+   java -jar target/qagent-1.0.0.jar --spring.profiles.active=groq
+   ```
+
+### Avec Ollama en local
+
 ```bash
-mvn spring-boot:run
+ollama pull qwen2.5-coder:7b
+mvn package -DskipTests
+java -jar target/qagent-1.0.0.jar
 ```
 
-Profil de developpement (petit modele 3b, essais de quelques minutes) :
+Petit GPU : profil `dev` (`--spring.profiles.active=dev`, modele 3b, plus rapide mais tests moins bons).
+
+## Generer les tests
+
+Exemple sur le projet de demonstration `demo/banque-app` (9 bugs injectes, voir [demo/README.md](demo/README.md)) :
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
-```
-
-Tests de QAgent : `mvn test` (unitaires) ou `mvn verify` (unitaires + integration `*IT`).
-
-Swagger UI : http://localhost:8080/swagger-ui.html
-
-## Utilisation
-
-```bash
-curl -X POST http://localhost:8080/api/v1/qagent/generate \
-  -H "Content-Type: application/json" \
-  -d '{
-        "repositoryPath": "/chemin/vers/le/projet/cible",
-        "ref": "HEAD",
-        "maxCommits": 50,
-        "mode": "MULTI",
-        "generateUnit": true,
-        "generateIntegration": true
-      }'
+curl -X POST http://localhost:8080/api/v1/qagent/generate -H "Content-Type: application/json" -d "{\"repositoryPath\": \"C:/Users/<vous>/Desktop/banque-demo\", \"mode\": \"SINGLE\"}"
 ```
 
 | Champ | Defaut | Description |
 |---|---|---|
-| `repositoryPath` | (obligatoire) | Dossier du depot git cible (la racine du depot est retrouvee automatiquement) |
-| `ref` | `HEAD` | Branche / tag / commit de depart |
-| `maxCommits` | `50` | Nombre max de commits lus |
-| `since` | - | Date ISO-8601, ex. `2026-01-01T00:00:00Z` |
-| `mode` | `qagent.default-mode` | `SINGLE` (1 agent) ou `MULTI` (pipeline) |
+| `repositoryPath` | (obligatoire) | Dossier du depot git cible |
+| `mode` | selon le profil | `SINGLE` (1 agent) ou `MULTI` (analyseur -> redacteur -> relecteur) |
 | `generateUnit` / `generateIntegration` | `true` | Types de tests a produire |
-| `include` | tous | Motifs glob des fichiers a traiter, ex. `["Calculateur*.java", "**/service/**"]` |
+| `include` | tous | Fichiers a traiter, ex. `["CompteService.java"]` |
+| `maxCommits` / `ref` | `50` / `HEAD` | Historique lu |
 
-## Modes agents
+Swagger UI : http://localhost:8080/swagger-ui.html
 
-- **SINGLE** : un agent `GENERALIST` ecrit directement les tests.
-- **MULTI** : `ANALYZER` -> `UNIT_TEST_WRITER` / `INTEGRATION_TEST_WRITER` -> `REVIEWER`.
-
-Chaque role peut utiliser un modele Ollama different (voir `qagent.agents` dans `application.yml`).
-Un role non configure utilise `qagent.ollama.default-model`.
-
-## Structure de sortie
+## Resultat
 
 ```
-qagent-output/<projet>/<yyyyMMdd-HHmmss>/
-  unit/
-    src/test/java/<package>/XxxTest.java
-  integration/
-    src/test/java/<package>/XxxIT.java
-  report/
-    qagent-report.json
-    qagent-report.md
+qagent-output/<projet>/<date>/
+  unit/ , integration/      tests valides (a copier dans src/test/java du projet)
+  suspected-bugs/           tests qui revelent un bug du code (a lire en premier)
+  rejected/                 tests non corriges + message d'erreur
+  to-review/                versions completes des tests dont des methodes ont ete retirees
+  report/qagent-report.md   statuts, couverture, score de mutation, bugs suspectes
 ```
 
-Copiez ensuite `unit/src/test/java` et `integration/src/test/java` dans le projet cible.
-Les tests d'integration utilisent `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`... selon le type de classe
-(controleur, repository, service, adaptateur, configuration).
+| Statut | Signification |
+|---|---|
+| `PASSED` | compile et passe |
+| `SUSPECTED_BUG` | echoue a cause d'un bug probable du code |
+| `FAILED` / `COMPILE_ERROR` | n'a pas pu etre corrige |
 
-## Architecture hexagonale
+Pour mesurer les bugs trouves sur banque-app : `python scripts/evaluer.py qagent-output/banque-demo/<date>`.
 
-```
-com.qagent
-├── domain                         (aucune dependance framework)
-│   ├── model                      CommitInfo, SourceUnit, GeneratedTest, GenerationReport...
-│   ├── service                    SourceClassifier, SourceFileFilter, JavaSourceParser
-│   └── exception
-├── application                    (Java pur, sans annotation Spring)
-│   ├── port.in                    GenerateTestsUseCase
-│   ├── port.out                   GitHistoryPort, SourceCodeReaderPort, LlmAgentPort, TestOutputPort
-│   ├── service                    TestGenerationService + strategy (Single / Multi agents)
-│   ├── prompt                     PromptCatalog
-│   └── support                    TestCodeSanitizer
-└── infrastructure
-    ├── adapter.in.web             QAgentController (REST)
-    ├── adapter.out.git            JGitHistoryAdapter
-    ├── adapter.out.ollama         OllamaAgentAdapter
-    ├── adapter.out.filesystem     FileSourceCodeReader, FileSystemTestOutputAdapter
-    └── config                     QAgentProperties, BeanConfig
+## Tests de QAgent
+
+```bash
+mvn verify
 ```
 
-Regle : `infrastructure -> application -> domain` (jamais l'inverse).
+Tests unitaires et d'integration (Maven reel, faux serveurs LLM).
 
-## Notes
+## Architecture
 
-- Le code source est lu **dans le commit resolu a partir de `ref`** (et non dans le dossier de travail) :
-  les modifications locales non commitees sont ignorees.
-- Les fichiers sont analyses avec JavaParser ; seules les classes contenant au moins une methode
-  (hors classe main Spring Boot) sont envoyees aux agents.
-- Si le modele n'est pas installe, QAgent s'arrete tout de suite avec l'indication `ollama pull <modele>`.
-- L'appel est synchrone : selon la taille du projet et le modele, la generation peut etre longue
-  (`qagent.ollama.timeout-seconds` regle le timeout par appel).
-- Chaque fichier genere (tests, rapports) porte l'en-tete `Auteur : helmi soudana / QAgent`.
-- Les tests generes par un LLM doivent etre relus avant integration.
+Architecture hexagonale : `domain` (modeles) <- `application` (pipeline, agents, ports) <- `infrastructure`
+(REST, JGit, Ollama / Groq, Maven, JaCoCo, PIT). Detail dans le PDF.
+
+> QAgent execute le code du projet cible avec Maven : a utiliser sur des projets de confiance.
+> Avec Groq, le code analyse est envoye a Groq. Les tests generes par un LLM doivent etre relus.

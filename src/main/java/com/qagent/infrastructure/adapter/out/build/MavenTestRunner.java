@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Execute les tests avec Maven dans une copie isolee du projet cible :
@@ -88,7 +89,7 @@ public class MavenTestRunner implements TestRunnerPort {
             MavenExecutor.deleteRecursively(reports);
 
             MavenExecutor.Result result = maven.run(workspace.directory(), settings.timeoutSeconds(), "test",
-                    "-Dtest=" + test.qualifiedTestClassName(),
+                    "-Dtest=" + MavenExecutor.testPattern(test),
                     "-Dsurefire.failIfNoSpecifiedTests=false",
                     "-DfailIfNoTests=false");
             long duration = System.currentTimeMillis() - start;
@@ -102,8 +103,8 @@ public class MavenTestRunner implements TestRunnerPort {
                         MavenOutputParser.compileErrors(result.output(), test.relativePath(), test.content()), duration,
                         MavenOutputParser.parseCompileErrors(result.output(), test.relativePath()));
             }
-            Path report = reports.resolve("TEST-" + test.qualifiedTestClassName() + ".xml");
-            if (!Files.isRegularFile(report)) {
+            List<Path> reportFiles = reportsOf(reports, test);
+            if (reportFiles.isEmpty()) {
                 if (result.exitCode() == 0) {
                     return new TestRunResult(RunOutcome.TESTS_FAILED, 0, List.of(),
                             "No test was executed. Check that the class is named " + test.testClassName()
@@ -113,7 +114,14 @@ public class MavenTestRunner implements TestRunnerPort {
                 return new TestRunResult(RunOutcome.ERROR, 0, List.of(),
                         MavenOutputParser.truncate(MavenExecutor.errorLines(result.output()), MAX_FEEDBACK), duration);
             }
-            return readReport(report, duration, test);
+            TestRunResult run = readReports(reportFiles, duration, test);
+            if (run.outcome() == RunOutcome.PASSED && run.testsRun() == 0) {
+                // Un test qui ne s'execute pas ne prouve rien : jamais PASSED
+                return new TestRunResult(RunOutcome.TESTS_FAILED, 0, List.of(),
+                        "No test was executed. Check that test methods use org.junit.jupiter.api.Test "
+                                + "and are not all disabled.", duration);
+            }
+            return run;
         } catch (IOException e) {
             return new TestRunResult(RunOutcome.ERROR, 0, List.of(), "I/O error: " + e.getMessage(),
                     System.currentTimeMillis() - start);
@@ -161,42 +169,66 @@ public class MavenTestRunner implements TestRunnerPort {
         }
     }
 
-    private TestRunResult readReport(Path report, long duration, GeneratedTest test) {
-        try (InputStream in = Files.newInputStream(report)) {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            NodeList cases = factory.newDocumentBuilder().parse(in).getElementsByTagName("testcase");
-
-            Set<String> failing = new LinkedHashSet<>();
-            List<TestFailure> failures = new ArrayList<>();
-            StringBuilder feedback = new StringBuilder();
-            int run = 0;
-            for (int i = 0; i < cases.getLength(); i++) {
-                Element testCase = (Element) cases.item(i);
-                if (testCase.getElementsByTagName("skipped").getLength() > 0) {
-                    continue;
-                }
-                run++;
-                Element problem = firstChild(testCase, "failure", "error");
-                if (problem == null) {
-                    continue;
-                }
-                String name = testCase.getAttribute("name");
-                String method = MavenOutputParser.methodName(name);
-                String message = problem.getAttribute("type") + ": " + problem.getAttribute("message").strip();
-                String frames = MavenOutputParser.relevantFrames(problem.getTextContent(),
-                        test.qualifiedTestClassName(), test.content());
-                failing.add(method);
-                failures.add(new TestFailure(method, message, frames));
-                feedback.append("- ").append(name).append(" : ").append(message).append('\n')
-                        .append(frames).append('\n');
-            }
-            RunOutcome outcome = failing.isEmpty() ? RunOutcome.PASSED : RunOutcome.TESTS_FAILED;
-            return new TestRunResult(outcome, run, new ArrayList<>(failing),
-                    MavenOutputParser.truncate(feedback.toString(), MAX_FEEDBACK), duration, List.of(), failures);
-        } catch (Exception e) {
-            return new TestRunResult(RunOutcome.ERROR, 0, List.of(), "Unreadable Surefire report: " + e.getMessage(), duration);
+    /** Rapports Surefire de la classe et de ses classes @Nested (TEST-com.x.FooTest$Inner.xml). */
+    private static List<Path> reportsOf(Path reports, GeneratedTest test) throws IOException {
+        String main = "TEST-" + test.qualifiedTestClassName();
+        if (!Files.isDirectory(reports)) {
+            return List.of();
         }
+        try (Stream<Path> files = Files.list(reports)) {
+            return files.filter(f -> {
+                String name = f.getFileName().toString();
+                return name.equals(main + ".xml") || name.startsWith(main + "$") && name.endsWith(".xml");
+            }).sorted().toList();
+        }
+    }
+
+    private TestRunResult readReports(List<Path> reportFiles, long duration, GeneratedTest test) {
+        Set<String> failing = new LinkedHashSet<>();
+        List<TestFailure> failures = new ArrayList<>();
+        StringBuilder feedback = new StringBuilder();
+        int run = 0;
+        for (Path report : reportFiles) {
+            try (InputStream in = Files.newInputStream(report)) {
+                DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                NodeList cases = factory.newDocumentBuilder().parse(in).getElementsByTagName("testcase");
+                run += readCases(cases, test, failing, failures, feedback);
+            } catch (Exception e) {
+                return new TestRunResult(RunOutcome.ERROR, 0, List.of(),
+                        "Unreadable Surefire report " + report.getFileName() + ": " + e.getMessage(), duration);
+            }
+        }
+        RunOutcome outcome = failing.isEmpty() ? RunOutcome.PASSED : RunOutcome.TESTS_FAILED;
+        return new TestRunResult(outcome, run, new ArrayList<>(failing),
+                MavenOutputParser.truncate(feedback.toString(), MAX_FEEDBACK), duration, List.of(), failures);
+    }
+
+    /** @return nombre de cas executes (hors cas ignores) */
+    private static int readCases(NodeList cases, GeneratedTest test, Set<String> failing, List<TestFailure> failures,
+                                 StringBuilder feedback) {
+        int run = 0;
+        for (int i = 0; i < cases.getLength(); i++) {
+            Element testCase = (Element) cases.item(i);
+            if (testCase.getElementsByTagName("skipped").getLength() > 0) {
+                continue;
+            }
+            run++;
+            Element problem = firstChild(testCase, "failure", "error");
+            if (problem == null) {
+                continue;
+            }
+            String name = testCase.getAttribute("name");
+            String method = MavenOutputParser.methodName(name);
+            String message = problem.getAttribute("type") + ": " + problem.getAttribute("message").strip();
+            String frames = MavenOutputParser.relevantFrames(problem.getTextContent(),
+                    test.qualifiedTestClassName(), test.content());
+            failing.add(method);
+            failures.add(new TestFailure(method, message, frames));
+            feedback.append("- ").append(name).append(" : ").append(message).append('\n')
+                    .append(frames).append('\n');
+        }
+        return run;
     }
 
     private static Element firstChild(Element parent, String... names) {

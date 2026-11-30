@@ -534,3 +534,39 @@ contient encore un cas qui revele **B4** (6.00 attendu, 0.00 obtenu) mais la cla
 **Conclusion** : sur les classes simples QAgent fonctionne ; sur `CompteService`, le controleur et les tests
 d'integration, le premier obstacle est la **compilation**, pas l'oracle. Les 5 bugs de `CompteService` (B1, B3, B6,
 B7, B8) et B9 ne peuvent pas etre trouves tant que ces tests ne compilent pas.
+
+## Essai 20 : modele externe (Groq, gpt-oss-120b) sur tout banque-app
+
+| Parametre | Valeur |
+|---|---|
+| Modele | `openai/gpt-oss-120b` sur Groq (offre gratuite : 8000 tokens/min), `reasoning-effort: low`, tous les roles |
+| Classes | les 6 classes de l'essai 19, unitaires + integration, mode SINGLE |
+| Lancement | `qagent-output/banque-demo/20261130-082227` |
+| Duree | **13 min 16 s** (essai 19 : 48 min 22 s) |
+
+| Mesure | Essai 19 (local 3b/7b) | Essai 20 (Groq 120b) |
+|---|---|---|
+| Fichiers qui compilent | 4 / 12 | **11 / 12** |
+| PASSED / SUSPECTED_BUG / FAILED / COMPILE_ERROR | 1 / 1 / 2 / 8 | 8 / 3 / 0 / 1 |
+| Methodes livrees | 9 | **98** |
+| Bugs detectes (oracle) | B5 | **B2, B4, B5** |
+| Emplacements de bugs justes | B5 (confirme) | **B1, B5 (confirme), B6** |
+
+- **Le modele etait le principal frein** : avec un grand modele, la compilation n'est plus un obstacle (le seul
+  COMPILE_ERROR est une reponse coupee : `CompteControllerTest`, 338 lignes).
+- **3 emplacements de bugs exacts**, dont 2 dans `CompteService` jamais atteint avant :
+  B6 (`deposer`, ligne 88 : `signum() < 0` -> `<= 0`) et B1 (`retirer`, ligne 106 : `<= 0` -> `< 0`),
+  avec la bonne phrase de la specification. Non confirmes par l'execution (tests PASSED), mais justes.
+  Chacun est signale deux fois (test unitaire et test d'integration de `CompteService`) : a dedoublonner.
+- Bugs signales par QAgent : 3 tests SUSPECTED_BUG, dont 2 vrais (B4, B5) et 1 a verifier
+  (`CompteControllerIT` : NullPointerException au lieu de 400 pour un montant invalide, hors liste des 9 bugs).
+
+### Defaut grave decouvert : les classes @Nested n'etaient pas executees
+
+Le grand modele range ses tests dans des classes `@Nested`. QAgent lancait `mvn test -Dtest=XxxTest`, qui
+n'execute pas les classes imbriquees, et ne lisait que `TEST-XxxTest.xml` : resultat **"PASSED (0 tests)"** pour
+5 fichiers. B2 (`CalculateurFraisIT$Boundary`) et B4 (`CalculateurInteretsTest$Nominal`) etaient donc trouves par
+les tests livres mais **invisibles pour QAgent** (ni JUGE, ni mutation : score "-" pour ces fichiers).
+
+Corrige : motif `-Dtest=XxxTest*` (aussi pour JaCoCo et `-DtargetTests` de PIT), lecture de tous les rapports
+`TEST-XxxTest$*.xml`, et **une execution sans aucun test n'est jamais PASSED**. Teste avec le vrai Maven.

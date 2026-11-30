@@ -68,7 +68,7 @@ public class MavenQualityAnalyzer implements QualityAnalyzerPort {
 
             MavenExecutor.Result result = maven.run(dir, settings.timeoutSeconds(),
                     jacoco + ":prepare-agent", "test",
-                    "-Dtest=" + test.qualifiedTestClassName(),
+                    "-Dtest=" + MavenExecutor.testPattern(test),
                     "-Dsurefire.failIfNoSpecifiedTests=false",
                     "-Dmaven.test.failure.ignore=true",
                     jacoco + ":report");
@@ -97,7 +97,7 @@ public class MavenQualityAnalyzer implements QualityAnalyzerPort {
             MavenExecutor.Result result = maven.run(dir, settings.timeoutSeconds(),
                     "test-compile", "org.pitest:pitest-maven:mutationCoverage",
                     "-DtargetClasses=" + qualifiedName(source),
-                    "-DtargetTests=" + test.qualifiedTestClassName(),
+                    "-DtargetTests=" + MavenExecutor.testPattern(test),
                     "-DoutputFormats=XML",
                     "-DtimestampedReports=false",
                     "-DfailWhenNoMutations=false",

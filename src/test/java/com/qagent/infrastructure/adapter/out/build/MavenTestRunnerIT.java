@@ -150,6 +150,31 @@ class MavenTestRunnerIT {
     }
 
     @Test
+    void should_run_and_report_the_tests_of_nested_classes() {
+        // Essai 20 : les methodes des classes @Nested n'etaient pas executees et le test etait classe PASSED (0 tests).
+        TestRunResult result = runner.run(workspace, test("""
+                @Test void should_take_one_percent() { assertEquals(1, new Fees().fee(100)); }
+                @org.junit.jupiter.api.Nested class Cap {
+                    @Test void should_cap_at_five() { assertEquals(5, new Fees().fee(1000)); }
+                }
+                """));
+
+        assertThat(result.outcome()).isEqualTo(RunOutcome.TESTS_FAILED);
+        assertThat(result.testsRun()).isEqualTo(2);
+        assertThat(result.failingTests()).containsExactly("should_cap_at_five");
+        assertThat(result.feedback()).contains("expected: <5> but was: <10>");
+    }
+
+    @Test
+    void should_never_report_passed_when_no_test_ran() {
+        TestRunResult result = runner.run(workspace, test("@org.junit.jupiter.api.Disabled @Test void off() { }"));
+
+        assertThat(result.outcome()).isEqualTo(RunOutcome.TESTS_FAILED);
+        assertThat(result.testsRun()).isZero();
+        assertThat(result.feedback()).contains("No test was executed");
+    }
+
+    @Test
     void should_run_a_test_against_a_patched_source_then_restore_the_original() throws Exception {
         GeneratedTest cap = test("@Test void should_cap_at_five() { assertEquals(5, new Fees().fee(1000)); }");
         String fixed = FEES.replace("return amount / 100;", "return Math.min(5, amount / 100);");
@@ -217,7 +242,7 @@ class MavenTestRunnerIT {
         return new QAgentProperties(AgentMode.SINGLE,
                 new QAgentProperties.Ollama("http://localhost:11434", "m", 5, 0, 1, 100),
                 new QAgentProperties.Output("out"), execution,
-                new QAgentProperties.Quality(false, false, 0, 0, 600, "0.8.12", "1.17.0", "1.2.1"), Map.of());
+                new QAgentProperties.Quality(false, false, 0, 0, 600, "0.8.12", "1.17.0", "1.2.1"), Map.of(), null, null);
     }
 
     private static boolean mavenAvailable() {

@@ -1,0 +1,27 @@
+# Auteur : helmi soudana / QAgent
+# Profil groq : modeles heberges par Groq, par son API compatible OpenAI. Activer avec --spring.profiles.active=groq
+#
+# La cle n'est JAMAIS ecrite dans ce fichier. Au choix :
+#   - fichier local qagent-secrets.properties a la racine (ignore par git), une ligne :
+#       qagent.openai.api-key=<votre cle>
+#   - ou variable d'environnement QAGENT_OPENAI_APIKEY
+# Le code des classes analysees est envoye a Groq : a reserver aux projets non confidentiels.
+spring:
+  config:
+    import: optional:file:./qagent-secrets.properties
+
+qagent:
+  provider: openai
+  default-mode: SINGLE
+  openai:
+    base-url: https://api.groq.com/openai/v1
+    # Liste des modeles du compte : GET https://api.groq.com/openai/v1/models
+    # (2026-11-30 : gpt-oss-120b, gpt-oss-20b, qwen3.8-27b ; llama-3.3-70b n'est plus propose)
+    default-model: openai/gpt-oss-120b
+    # gpt-oss raisonne avant de repondre : raisonnement court pour tenir dans 8000 tokens par minute (offre gratuite)
+    reasoning-effort: low
+    timeout-seconds: 300
+    # Offre gratuite : debit limite (HTTP 429), on attend et on reessaie
+    max-retries: 6
+    retry-backoff-millis: 10000
+    max-tokens: 4096

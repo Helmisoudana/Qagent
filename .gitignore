@@ -5,3 +5,6 @@ qagent-output/
 *.iml
 .vscode/
 .DS_Store
+
+# Cles d API locales (jamais dans le depot)
+qagent-secrets.properties
