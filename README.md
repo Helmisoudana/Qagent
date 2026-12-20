@@ -26,8 +26,8 @@
   <a href="docs/RESULTATS.md">Journal d'essais</a> ·
   <a href="docs/QAgent-agents-pipeline.pdf">Pipeline (PDF)</a>
 </p>
+![Démo de QAgent](assets/demo.webm)
 
-<img alt="Démo de QAgent : analyse d'un projet, tests générés, 4 bugs sur 4 détectés" src="assets/demo.webm" width="880">
 
 <sub>QAgent sur le projet de démonstration <code>panier-app</code> : 4 bugs injectés, 4 détectés en moins de 2 minutes (Groq, <code>gpt-oss-120b</code>).</sub>
 
@@ -268,8 +268,9 @@ Les issues et pull requests sont les bienvenues : forkez, créez une branche, la
 
 ## Licence
 
-Ajoutez ici votre licence (ex. MIT) et le fichier `LICENSE` correspondant.
+Ce projet est distribué sous licence [MIT](LICENSE) 
 
 ## Auteur
 
 **Helmi Soudana** — projet réalisé dans le cadre de la matière *Test et Validation*.
+**Haroun Moussa** — projet réalisé dans le cadre de la matière *Test et Validation*.
