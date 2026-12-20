@@ -27,7 +27,7 @@
   <a href="docs/QAgent-agents-pipeline.pdf">Pipeline (PDF)</a>
 </p>
 <p align="center">
-  <img src="assets/qagent-demo.gif" alt="Démonstration animée de QAgent CLI" width="900">
+  <img src="assets/demo.gif" alt="Démonstration animée de QAgent CLI" width="900">
 </p>
 
 
