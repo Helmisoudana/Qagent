@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+QAGENT_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+export QAGENT_ROOT
+
+# shellcheck source=../cli/common.sh
+source "$QAGENT_ROOT/cli/common.sh"
+source "$QAGENT_ROOT/cli/engine.sh"
+source "$QAGENT_ROOT/cli/projects.sh"
+source "$QAGENT_ROOT/cli/generation.sh"
+source "$QAGENT_ROOT/cli/menu.sh"
+
+usage() {
+  cat <<USAGE
+QAgent CLI ${QAGENT_VERSION}
+
+Usage:
+  qagent                 Open interactive menu
+  qagent demo            Open demo project selector
+  qagent demo panier     Run Shopping Cart demo
+  qagent demo banque     Run Banking System demo
+  qagent run PATH        Analyze an existing Maven Git project
+  qagent doctor          Check local dependencies and Groq credentials
+  qagent reports         List generated reports
+  qagent stop            Stop the API process started by this CLI
+  qagent help            Show this help
+
+Environment:
+  QAGENT_OPENAI_APIKEY   Groq API key (recommended)
+  QAGENT_PROFILE         Spring profile (default: groq)
+  QAGENT_API_URL         API URL (default: http://localhost:8080)
+USAGE
+}
+
+case "${1:-menu}" in
+  menu) [[ -t 0 ]] || { usage; exit 0; }; show_menu ;;
+  demo)
+    if [[ -z "${2:-}" ]]; then show_banner; choose_demo
+    else case "$2" in panier|banque) run_demo "$2";; *) error "Use: qagent demo [panier|banque]"; exit 2;; esac; fi ;;
+  run)
+    [[ -n "${2:-}" ]] || { error "Usage: qagent run PATH [--mode SINGLE|MULTI]"; exit 2; }
+    path="$2"; mode="SINGLE"; integration=false
+    shift 2
+    while (($#)); do
+      case "$1" in
+        --mode) mode="${2:-}"; shift 2;;
+        --integration) integration=true; shift;;
+        *) error "Unknown option: $1"; exit 2;;
+      esac
+    done
+    check_environment && run_generation "$path" "$mode" "$integration" true ;;
+  doctor) check_environment ;;
+  reports) show_reports ;;
+  stop) stop_engine ;;
+  help|-h|--help) usage ;;
+  *) error "Unknown command: $1"; usage; exit 2 ;;
+esac

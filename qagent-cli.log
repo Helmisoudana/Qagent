@@ -1,0 +1,85 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.3.5)
+
+2026-12-20T19:10:50.854+01:00  INFO 9541 --- [qagent] [           main] com.qagent.QAgentApplication             : Starting QAgentApplication v1.0.0 using Java 21.0.11 with PID 9541 (/home/helmi/Desktop/qagent/target/qagent-1.0.0.jar started by helmi in /home/helmi/Desktop/qagent)
+2026-12-20T19:10:50.856+01:00  INFO 9541 --- [qagent] [           main] com.qagent.QAgentApplication             : The following 1 profile is active: "groq"
+2026-12-20T19:10:51.556+01:00  INFO 9541 --- [qagent] [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8080 (http)
+2026-12-20T19:10:51.565+01:00  INFO 9541 --- [qagent] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-20T19:10:51.565+01:00  INFO 9541 --- [qagent] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.31]
+2026-12-20T19:10:51.588+01:00  INFO 9541 --- [qagent] [           main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
+2026-12-20T19:10:51.588+01:00  INFO 9541 --- [qagent] [           main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 700 ms
+2026-12-20T19:10:52.092+01:00  INFO 9541 --- [qagent] [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path '/'
+2026-12-20T19:10:52.102+01:00  INFO 9541 --- [qagent] [           main] com.qagent.QAgentApplication             : Started QAgentApplication in 1.548 seconds (process running for 1.839)
+2026-12-20T19:10:52.309+01:00  INFO 9541 --- [qagent] [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-20T19:10:52.309+01:00  INFO 9541 --- [qagent] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-20T19:10:52.310+01:00  INFO 9541 --- [qagent] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-12-20T19:10:52.511+01:00  INFO 9541 --- [qagent] [nio-8080-exec-1] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 175 ms
+2026-12-20T19:10:55.716+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestGenerationService      : 2 commits analysed at 45b71f2aed738d00b99ca90ab5e016568452a7e3, 4 source files to process
+2026-12-20T19:10:55.850+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestGenerationService      : Generating tests for src/main/java/com/demo/panier/CalculateurRemise.java
+2026-12-20T19:11:01.763+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.i.adapter.out.build.MavenTestRunner  : Workspace /tmp/qagent-ws-13186987031128211301 created at 45b71f2aed738d00b99ca90ab5e016568452a7e3, compiling the project...
+2026-12-20T19:11:10.180+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestExecutionLoop          : CalculateurRemiseTest run 1: COMPILE_ERROR (0 tests, failing [])
+2026-12-20T19:11:10.317+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=FIXER, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:11:36.258+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestExecutionLoop          : CalculateurRemiseTest run 2: PASSED (14 tests, failing [])
+2026-12-20T19:12:11.998+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestGenerationService      : 2 commits analysed at 810ff41fef656ad7656b9f894b755c0611d18efb, 4 source files to process
+2026-12-20T19:12:12.014+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestGenerationService      : Generating tests for src/main/java/com/demo/panier/CalculateurRemise.java
+2026-12-20T19:12:12.270+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.out.build.MavenQualityAnalyzer   : CalculateurRemiseTest: mutation score 8/8
+2026-12-20T19:12:12.279+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestGenerationService      : Generating tests for src/main/java/com/demo/panier/ValidateurCodePromo.java
+2026-12-20T19:12:14.244+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.i.adapter.out.build.MavenTestRunner  : Workspace /tmp/qagent-ws-5798674533611743976 created at 810ff41fef656ad7656b9f894b755c0611d18efb, compiling the project...
+2026-12-20T19:12:15.085+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:12:18.375+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : CalculateurRemiseTest run 1: TESTS_FAILED (13 tests, failing [should_round_half_up_to_two_decimals, should_return_expected_remise_when_montant_is_valid])
+2026-12-20T19:12:18.752+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : CalculateurRemiseTest.should_round_half_up_to_two_decimals: JUDGE says TEST is wrong (The test expects a discount for an amount below the lower threshold, contradicting the specification.)
+2026-12-20T19:12:19.170+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : CalculateurRemiseTest.should_return_expected_remise_when_montant_is_valid: JUDGE says CODE is wrong, quote found in the specification -> "de 50,00 EUR a 100,00 EUR inclus : 5 % ;" - The test expects a 5 % discount for 100 EUR, which the specification mandates, so the implementation is incorrect.
+2026-12-20T19:12:19.313+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=FIXER, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:12:29.222+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=2/7): rate limited (HTTP 429)
+2026-12-20T19:12:36.882+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=REVIEWER, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:12:37.438+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=FIXER, attempt=2/7): rate limited (HTTP 429)
+2026-12-20T19:12:49.108+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=REVIEWER, attempt=2/7): rate limited (HTTP 429)
+2026-12-20T19:12:55.592+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestExecutionLoop          : ValidateurCodePromoTest run 1: PASSED (16 tests, failing [])
+2026-12-20T19:12:57.561+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=FIXER, attempt=3/7): rate limited (HTTP 429)
+2026-12-20T19:13:01.675+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.out.build.MavenQualityAnalyzer   : ValidateurCodePromoTest: mutation score 4/4
+2026-12-20T19:13:01.706+01:00  INFO 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestGenerationService      : Generating tests for src/main/java/com/demo/panier/Panier.java
+2026-12-20T19:13:05.038+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:13:12.720+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=FIXER, attempt=4/7): rate limited (HTTP 429)
+2026-12-20T19:13:37.189+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=2/7): rate limited (HTTP 429)
+2026-12-20T19:13:39.945+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : CalculateurRemiseTest run 2: TESTS_FAILED (12 tests, failing [should_return_expected_remise_when_montant_is_valid])
+2026-12-20T19:13:47.298+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.out.build.MavenQualityAnalyzer   : CalculateurRemiseTest: mutation score 6/8
+2026-12-20T19:13:47.298+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : CalculateurRemiseTest: measured without the bug-revealing methods [should_return_expected_remise_when_montant_is_valid] -> 6/8 mutants killed
+2026-12-20T19:13:47.860+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : CalculateurRemise line 25 (if (montant == null || montant.signum() < 0) { -> if (montant == null || montant.signum() <= 0) {): LOCALIZER says not mutant -> rejected
+2026-12-20T19:13:48.576+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : CalculateurRemise line 31 (} else if (montant.compareTo(SEUIL_HAUT) >= 0) { -> } else if (montant.compareTo(SEUIL_HAUT) > 0) {): LOCALIZER says MUTANT -> BUG LOCATION
+2026-12-20T19:13:53.756+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : CalculateurRemise line 31 (} else if (montant.compareTo(SEUIL_HAUT) > 0) {): with the fix PASSED (1 -> 0 failing cases) -> CONFIRMED
+2026-12-20T19:13:53.765+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestGenerationService      : Generating tests for src/main/java/com/demo/panier/ValidateurCodePromo.java
+2026-12-20T19:13:53.898+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=GENERALIST, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:14:06.058+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=GENERALIST, attempt=2/7): rate limited (HTTP 429)
+2026-12-20T19:14:09.464+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=3/7): rate limited (HTTP 429)
+2026-12-20T19:14:10.967+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : ValidateurCodePromoTest run 1: TESTS_FAILED (14 tests, failing [should_return_true_when_code_is_valid])
+2026-12-20T19:14:11.695+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : ValidateurCodePromoTest.should_return_true_when_code_is_valid: JUDGE says TEST is wrong, OVERRULED: the test uses an example quoted by the specification (the specification explicitly cites "PROMO123", used by this test)
+2026-12-20T19:14:17.480+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.out.build.MavenQualityAnalyzer   : ValidateurCodePromoTest: mutation score 3/4
+2026-12-20T19:14:17.480+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : ValidateurCodePromoTest: measured without the bug-revealing methods [should_return_true_when_code_is_valid] -> 3/4 mutants killed
+2026-12-20T19:14:17.952+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : ValidateurCodePromo line 17 (return normalise.matches("PROMO\\d{3}"); -> return false;): LOCALIZER says not mutant -> rejected
+2026-12-20T19:14:17.969+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestGenerationService      : Generating tests for src/main/java/com/demo/panier/Panier.java
+2026-12-20T19:14:18.080+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=GENERALIST, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:14:34.733+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=4/7): rate limited (HTTP 429)
+2026-12-20T19:14:36.172+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : PanierTest run 1: TESTS_FAILED (9 tests, failing [should_computeTotalAccordingToSpec_when_multipleArticles, should_roundTotalToTwoDecimals, should_throwIllegalArgumentException_when_quantityIsLessThanOne])
+2026-12-20T19:14:36.759+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : PanierTest.should_computeTotalAccordingToSpec_when_multipleArticles: JUDGE says CODE is wrong, quote found in the specification -> "Total = somme de (prix unitaire x quantite) de chaque ligne, arrondi a 2 decimales." - The test follows the specification, so the implementation is incorrect.
+2026-12-20T19:14:36.884+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=JUDGE, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:14:43.654+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : PanierTest.should_roundTotalToTwoDecimals: JUDGE says TEST is wrong (The test assumes a specific HALF_UP rounding which the specification does not mandate.)
+2026-12-20T19:14:43.783+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=JUDGE, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:14:50.308+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : PanierTest.should_throwIllegalArgumentException_when_quantityIsLessThanOne: JUDGE says CODE is wrong, quote found in the specification -> "La quantite ajoutee doit etre d'au moins 1, sinon IllegalArgumentException." - The test correctly expects an IllegalArgumentException for quantities less than one, but the implementation did not throw it.
+2026-12-20T19:14:50.436+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=FIXER, attempt=1/7): rate limited (HTTP 429)
+2026-12-20T19:15:03.915+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=5/7): rate limited (HTTP 429)
+2026-12-20T19:15:18.638+01:00  WARN 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=FIXER, attempt=2/7): rate limited (HTTP 429)
+2026-12-20T19:15:23.104+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=6/7): rate limited (HTTP 429)
+2026-12-20T19:15:24.575+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.a.service.TestExecutionLoop          : PanierTest run 2: TESTS_FAILED (9 tests, failing [should_computeTotalAccordingToSpec_when_multipleArticles, should_throwIllegalArgumentException_when_quantityIsLessThanOne])
+2026-12-20T19:15:30.176+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.i.a.out.build.MavenQualityAnalyzer   : PanierTest: mutation score 4/5
+2026-12-20T19:15:30.176+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : PanierTest: measured without the bug-revealing methods [should_computeTotalAccordingToSpec_when_multipleArticles, should_throwIllegalArgumentException_when_quantityIsLessThanOne] -> 4/5 mutants killed
+2026-12-20T19:15:31.388+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : Panier line 29 (if (quantite < 0) { -> if (quantite <= 0) {): LOCALIZER says MUTANT -> BUG LOCATION
+2026-12-20T19:15:35.818+01:00  INFO 9541 --- [qagent] [nio-8080-exec-4] c.q.application.service.QualityLoop      : Panier line 29 (if (quantite <= 0) {): with the fix TESTS_FAILED (2 -> 1 failing cases) -> CONFIRMED
+2026-12-20T19:15:55.354+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.i.a.o.o.OpenAiCompatibleAgentAdapter : LLM call failed (role=UNIT_TEST_WRITER, attempt=7/7): rate limited (HTTP 429)
+2026-12-20T19:15:55.355+01:00  WARN 9541 --- [qagent] [nio-8080-exec-2] c.q.a.service.TestGenerationService      : Generation failed for src/main/java/com/demo/panier/Panier.java: LLM API unreachable or failing for role UNIT_TEST_WRITER (model openai/gpt-oss-120b) after 7 attempts: rate limited (HTTP 429)
